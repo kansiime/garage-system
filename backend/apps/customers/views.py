@@ -75,7 +75,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
         c = self.get_object()
         sales = list(c.sales.order_by('-created_at'))
         debts = list(c.debts.filter(debt_type='receivable').order_by('-created_at'))
-        payments = DebtPayment.objects.filter(debt__in=debts).order_by('-created_at')
+        payments = DebtPayment.objects.filter(debt__in=debts).order_by('-paid_at', '-id')
         follow_ups = DebtFollowUp.objects.filter(debt__in=debts).select_related('user') \
             .order_by('-contacted_on', '-created_at')
         shop = GarageSettings.load()
@@ -106,7 +106,10 @@ class CustomerViewSet(viewsets.ModelViewSet):
             'payments': [{
                 'id': p.id, 'amount': float(p.amount), 'notes': p.notes or '',
                 'method_display': p.get_method_display(),
-                'date': _local(p.created_at), 'debt_id': p.debt_id,
+                # Only the day is known for a payment entered for an earlier day
+                'date': _local(p.paid_at, '%Y-%m-%d' if p.backdated else '%Y-%m-%d %H:%M'),
+                'entered': _local(p.created_at) if p.backdated else None,
+                'debt_id': p.debt_id, 'backdated': p.backdated,
             } for p in payments[:100]],
             'follow_ups': [{
                 'id': f.id, 'contacted_on': f.contacted_on.isoformat(),

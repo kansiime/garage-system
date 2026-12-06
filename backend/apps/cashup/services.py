@@ -24,10 +24,10 @@ ZERO = Decimal('0')
 METHOD_LABELS = dict(PAYMENT_METHODS)
 
 
-def _day_range(day):
+def _day_range(day, field='created_at'):
     tz = timezone.get_current_timezone()
     start = timezone.make_aware(datetime.combine(day, datetime.min.time()), tz)
-    return {'created_at__gte': start, 'created_at__lt': start + timedelta(days=1)}
+    return {f'{field}__gte': start, f'{field}__lt': start + timedelta(days=1)}
 
 
 def day_lines(day):
@@ -45,13 +45,16 @@ def day_lines(day):
     for s in Sale.objects.filter(**when):
         add('in', 'Sale', s.payment_method, s.paid_at_sale, s.reference,
             s.customer_name or 'Walk-in', s.created_at)
-    for p in DebtPayment.objects.filter(**when).exclude(method='adjustment').select_related('debt'):
+    # Counted on the day the money was received (paid_at), which an admin or
+    # manager may have set to an earlier day than when it was entered
+    for p in DebtPayment.objects.filter(**_day_range(day, 'paid_at')) \
+            .exclude(method='adjustment').select_related('debt'):
         if p.debt.debt_type == 'receivable':
             add('in', 'Debt payment', p.method, p.amount, p.debt.reference,
-                p.debt.party_name, p.created_at)
+                p.debt.party_name, p.paid_at)
         else:
             add('out', 'Supplier payment', p.method, p.amount, p.debt.reference,
-                p.debt.party_name, p.created_at)
+                p.debt.party_name, p.paid_at)
     for p in Purchase.objects.filter(purchase_date=day).select_related('supplier'):
         add('out', 'Purchase', p.payment_method, p.paid_at_purchase, p.reference,
             p.supplier.name if p.supplier else '', p.created_at)
@@ -124,13 +127,15 @@ def missed_days(today=None, lookback=30):
     when = {'created_at__gte': _day_range(start)['created_at__gte'],
             'created_at__lt': _day_range(today)['created_at__gte']}
 
-    def days(qs):
-        return set(qs.annotate(day=TruncDate('created_at', tzinfo=tz))
+    def days(qs, field='created_at'):
+        return set(qs.annotate(day=TruncDate(field, tzinfo=tz))
                    .values_list('day', flat=True))
+
+    paid_when = {'paid_at__gte': when['created_at__gte'], 'paid_at__lt': when['created_at__lt']}
 
     active = (
         days(Sale.objects.filter(paid_at_sale__gt=0, **when))
-        | days(DebtPayment.objects.filter(**when).exclude(method='adjustment'))
+        | days(DebtPayment.objects.filter(**paid_when).exclude(method='adjustment'), 'paid_at')
         | days(Return.objects.filter(resolution='refund', **when))
         | set(Purchase.objects.filter(paid_at_purchase__gt=0, purchase_date__gte=start,
                                       purchase_date__lt=today)

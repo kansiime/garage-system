@@ -79,7 +79,7 @@ class DashboardTests(APITestCase):
         today = timezone.localdate()
         debt = Debt.objects.create(debt_type='receivable', party_name='Ann', amount=500)
         old = DebtPayment.objects.create(debt=debt, amount=200, method='cash')
-        DebtPayment.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=2))
+        DebtPayment.objects.filter(pk=old.pk).update(paid_at=timezone.now() - timedelta(days=2))
         DebtPayment.objects.create(debt=debt, amount=75, method='mobile')
         self.client.post('/api/sales/', {
             'reference': 'SL-1', 'amount_paid': 100,

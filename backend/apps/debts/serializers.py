@@ -12,8 +12,10 @@ class DebtPaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = DebtPayment
         fields = ['id', 'debt', 'amount', 'method', 'method_display', 'notes',
-                  'recorded_by', 'created_at']
-        read_only_fields = ['user', 'created_at']
+                  'recorded_by', 'paid_at', 'backdated', 'created_at']
+        read_only_fields = ['user', 'paid_at', 'created_at']
+
+    backdated = serializers.BooleanField(read_only=True)
 
 
 class DebtChargeSerializer(serializers.ModelSerializer):
@@ -99,3 +101,11 @@ class RecordPaymentSerializer(serializers.Serializer):
     amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=0.01)
     method = serializers.ChoiceField(choices=PAYMENT_METHODS, default='cash')
     notes = serializers.CharField(required=False, allow_blank=True)
+    # Day the money was received; leave out for today. Earlier days are for
+    # admins and managers only (checked in the view, which knows the debt).
+    paid_on = serializers.DateField(required=False, allow_null=True)
+
+    def validate_paid_on(self, value):
+        if value and value > timezone.localdate():
+            raise serializers.ValidationError('The payment date cannot be in the future.')
+        return value

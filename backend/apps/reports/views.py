@@ -107,7 +107,7 @@ def _debt_payments_received(start, end):
     (e.g. goods returned) move no money, so they are left out."""
     return _filter_by_local_date(
         DebtPayment.objects.filter(debt__debt_type='receivable').exclude(method='adjustment'),
-        start, end,
+        start, end, field='paid_at',
     )
 
 
@@ -156,8 +156,8 @@ def _daily_money_in(start, end):
         day['paid_at_sale'] += sale.paid_at_sale
     for row in _expenses_paid(start, end).values('expense_date').annotate(t=Sum('amount')):
         daily[row['expense_date']]['expenses'] += row['t']
-    for pay in _debt_payments_received(start, end).only('created_at', 'amount'):
-        day = daily[timezone.localtime(pay.created_at, tz).date()]
+    for pay in _debt_payments_received(start, end).only('paid_at', 'amount'):
+        day = daily[timezone.localtime(pay.paid_at, tz).date()]
         day['debt_payments'] += pay.amount
         day['debt_payments_count'] += 1
     return [
@@ -189,8 +189,8 @@ def _period_trend(start, end):
         b = buckets[key(timezone.localtime(i.sale.created_at, tz).date())]
         b['total'] += i.quantity * i.unit_price
         b['profit'] += i.quantity * (i.unit_price - i.cost_price)
-    for pay in _debt_payments_received(start, end).only('created_at', 'amount'):
-        buckets[key(timezone.localtime(pay.created_at, tz).date())]['debt_payments'] += pay.amount
+    for pay in _debt_payments_received(start, end).only('paid_at', 'amount'):
+        buckets[key(timezone.localtime(pay.paid_at, tz).date())]['debt_payments'] += pay.amount
     return {
         'unit': 'month' if monthly else 'day',
         'points': [{'date': k.strftime('%Y-%m-%d'), 'total': float(v['total']),
