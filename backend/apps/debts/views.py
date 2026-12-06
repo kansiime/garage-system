@@ -1,3 +1,5 @@
+from datetime import datetime, time
+
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -91,19 +93,45 @@ class DebtViewSet(viewsets.ModelViewSet):
             f'Deleted debt {instance.amount} for {instance.party_name}')
         instance.delete()
 
+    @staticmethod
+    def _paid_at(request, debt, paid_on):
+        """When a payment received on an earlier day should be dated, or None
+        for now. Only admins and managers may date a payment back; a day
+        that's been cashed up is for admins only, like purchases and expenses."""
+        today = timezone.localdate()
+        if not paid_on or paid_on == today:
+            return None
+        if getattr(request.user, 'role', None) not in ('admin', 'manager'):
+            raise ValidationError({'paid_on': 'Only an admin or manager can enter a payment for an earlier day.'})
+        opened = timezone.localtime(debt.created_at).date()
+        if paid_on < opened:
+            raise ValidationError({'paid_on': f'This debt was only recorded on {opened}; '
+                                              'the payment cannot be dated before that.'})
+        from apps.cashup.services import closed_day_error
+        error = closed_day_error(paid_on, request.user)
+        if error:
+            raise ValidationError({'paid_on': error})
+        # Midday that day: the time it came in isn't known, only the date
+        tz = timezone.get_current_timezone()
+        return timezone.make_aware(datetime.combine(paid_on, time(12, 0)), tz)
+
     @action(detail=True, methods=['post'])
     def record_payment(self, request, pk=None):
         debt = self.get_object()
         serializer = RecordPaymentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         amount = serializer.validated_data['amount']
+        paid_on = serializer.validated_data.get('paid_on')
+        paid_at = self._paid_at(request, debt, paid_on)
         debt, _ = services.record_payment(
             debt.id, amount, user=request.user,
             method=serializer.validated_data['method'],
             notes=serializer.validated_data.get('notes', ''),
+            paid_at=paid_at,
         )
         log(request, 'payment', 'Debt', debt.id,
-            f'Payment {amount} for {debt.party_name}')
+            f'Payment {amount} for {debt.party_name}'
+            + (f' (received {paid_on})' if paid_at else ''))
         return Response(DebtSerializer(debt).data)
 
     @action(detail=True, methods=['post'])

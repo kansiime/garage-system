@@ -13,11 +13,13 @@ import { useCreditCheck, creditPosition } from '@/lib/useCreditCheck';
 import { openWhatsApp, renderTemplate, DEFAULT_TEMPLATES } from '@/lib/whatsapp';
 import { PAYMENT_METHODS } from '@/lib/paymentMethods';
 
-const todayISO = () => {
-  const d = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
+const pad2 = (n) => String(n).padStart(2, '0');
+// Local yyyy-mm-dd (toISOString would give the UTC date)
+function localISO(value) {
+  const d = value ? new Date(value) : new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+const todayISO = () => localISO();
 
 const emptyFollowUp = (fields = {}) => ({
   contacted_on: todayISO(), method: 'call', note: '', promised_date: '', ...fields,
@@ -135,11 +137,14 @@ export default function DebtsPage() {
         amount: parseFloat(paymentModal.amount),
         method: paymentModal.method,
         notes: paymentModal.notes,
+        ...(paymentModal.paid_on && paymentModal.paid_on !== todayISO() ? { paid_on: paymentModal.paid_on } : {}),
       });
       const left = parseFloat(res.data.balance);
+      const dated = paymentModal.paid_on && paymentModal.paid_on !== todayISO()
+        ? ` for ${new Date(`${paymentModal.paid_on}T00:00:00`).toLocaleDateString()}` : '';
       toast.success(left > 0
-        ? `Payment of ${money(paymentModal.amount)} recorded — ${money(left)} still owed`
-        : `Payment of ${money(paymentModal.amount)} recorded — debt fully paid`);
+        ? `Payment of ${money(paymentModal.amount)} recorded${dated} — ${money(left)} still owed`
+        : `Payment of ${money(paymentModal.amount)} recorded${dated} — debt fully paid`);
       setPaymentModal(null);
       load();
     } catch (err) {
@@ -448,7 +453,7 @@ export default function DebtsPage() {
                     </button>
                     {canPay && d.status !== 'paid' && (
                       <button className="btn btn-primary btn-sm mr-1"
-                        onClick={() => setPaymentModal({ debt: d, amount: '', method: 'cash', notes: '' })}>
+                        onClick={() => setPaymentModal({ debt: d, amount: '', method: 'cash', notes: '', paid_on: todayISO() })}>
                         Record Payment
                       </button>
                     )}
@@ -514,6 +519,30 @@ export default function DebtsPage() {
                     : <span className="text-slate-600">Remaining after this: <b>{money(left)}</b></span>
                 )}
               </div>
+              {can.editDebts(user) && (() => {
+                const earlier = paymentModal.paid_on && paymentModal.paid_on < todayISO();
+                return (
+                  <div className="mb-3">
+                    <label>Date received</label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input type="date" className="!w-auto" value={paymentModal.paid_on || todayISO()}
+                        max={todayISO()} min={localISO(paymentModal.debt.created_at)}
+                        onChange={(e) => setPaymentModal({ ...paymentModal, paid_on: e.target.value || todayISO() })} />
+                      {earlier && (
+                        <button type="button" className="text-sm text-blue-700 hover:underline"
+                          onClick={() => setPaymentModal({ ...paymentModal, paid_on: todayISO() })}>
+                          Use today
+                        </button>
+                      )}
+                    </div>
+                    {earlier && (
+                      <p className="text-xs text-amber-700 mt-1">
+                        Counted in reports and cash-up for {new Date(`${paymentModal.paid_on}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}, not today.
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
               <div className="mb-4 grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div><label>Paid By</label>
                   <select value={paymentModal.method}
@@ -614,7 +643,7 @@ export default function DebtsPage() {
             <div className="mt-5 flex justify-end gap-2">
               {canPay && historyDebt.status !== 'paid' && (
                 <button className="btn btn-primary" onClick={() => {
-                  setPaymentModal({ debt: historyDebt, amount: '', method: 'cash', notes: '' });
+                  setPaymentModal({ debt: historyDebt, amount: '', method: 'cash', notes: '', paid_on: todayISO() });
                   setHistoryDebt(null);
                 }}>Record Payment</button>
               )}
@@ -701,9 +730,11 @@ function buildHistory(debt) {
     by: c.recorded_by,
   }));
   const payments = (debt.payments || []).map((p) => ({
-    key: `p-${p.id}`, date: p.created_at, change: -parseFloat(p.amount),
+    key: `p-${p.id}`, date: p.paid_at || p.created_at, change: -parseFloat(p.amount),
     label: p.method === 'adjustment' ? 'Return credited' : `Payment · ${p.method_display}`,
-    detail: p.notes || '', by: p.recorded_by,
+    detail: [p.notes, p.backdated && `entered ${new Date(p.created_at).toLocaleDateString()}`]
+      .filter(Boolean).join(' · '),
+    by: p.recorded_by, dateOnly: p.backdated,
   }));
   const recorded = payments.reduce((t, p) => t - p.change, 0);
   const unrecorded = parseFloat(debt.amount_paid) - recorded;
@@ -737,7 +768,7 @@ function DebtHistory({ debt, money, compact = false, canOpenPurchases = false })
             <tr key={r.key}>
               <td className="px-3 py-2 whitespace-nowrap text-slate-600">
                 {new Date(r.date).toLocaleDateString()}
-                {!compact && <div className="text-xs text-slate-400">{new Date(r.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>}
+                {!compact && !r.dateOnly && <div className="text-xs text-slate-400">{new Date(r.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>}
               </td>
               <td className="px-3 py-2">
                 <div className="font-medium">{r.label}</div>

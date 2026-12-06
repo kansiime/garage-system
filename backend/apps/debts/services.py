@@ -16,6 +16,7 @@ import re
 from decimal import Decimal
 
 from django.db import transaction
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from .models import Debt, DebtCharge, DebtFollowUp, DebtPayment
@@ -123,8 +124,10 @@ def _allocate(debt, amount, prefer_charge_id=None):
 
 
 @transaction.atomic
-def record_payment(debt_id, amount, *, user=None, notes='', method='cash', prefer_charge_id=None):
-    """Record a payment against a debt and deduct it from the balance."""
+def record_payment(debt_id, amount, *, user=None, notes='', method='cash', prefer_charge_id=None,
+                   paid_at=None):
+    """Record a payment against a debt and deduct it from the balance.
+    `paid_at` is when the money was received (default: now)."""
     debt = Debt.objects.select_for_update().get(pk=debt_id)
     amount = Decimal(amount)
     if amount <= ZERO:
@@ -136,7 +139,8 @@ def record_payment(debt_id, amount, *, user=None, notes='', method='cash', prefe
             {'amount': f'Payment {amount:,.2f} is more than the balance {debt.balance:,.2f}.'}
         )
     payment = DebtPayment.objects.create(debt=debt, amount=amount, method=method,
-                                         notes=notes, user=user)
+                                         notes=notes, user=user,
+                                         paid_at=paid_at or timezone.now())
     _allocate(debt, amount, prefer_charge_id)
     debt.amount_paid += amount
     debt.update_status()

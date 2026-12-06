@@ -361,7 +361,10 @@ export default function CustomerDetailPage() {
               <tbody>
                 {data.payments.map((p) => (
                   <tr key={p.id}>
-                    <td className="text-sm text-slate-600 whitespace-nowrap">{p.date}</td>
+                    <td className="text-sm text-slate-600 whitespace-nowrap">
+                      {p.date}
+                      {p.backdated && <div className="text-xs text-slate-400">entered {p.entered}</div>}
+                    </td>
                     <td className="text-right font-semibold text-green-700">{money(p.amount)}</td>
                     <td className="text-sm">{p.method_display}</td>
                     <td className="text-sm text-slate-500">{p.notes || '—'}</td>

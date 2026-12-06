@@ -121,10 +121,18 @@ class DebtPayment(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True
     )
+    # When the money was received. Usually the moment it was entered, but an
+    # admin or manager can enter a payment received on an earlier day; reports
+    # and cash-up count it on this date. created_at stays the time it was entered.
+    paid_at = models.DateTimeField(default=timezone.now, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['-created_at']
+        ordering = ['-paid_at', '-id']
+
+    @property
+    def backdated(self):
+        return timezone.localtime(self.paid_at).date() < timezone.localtime(self.created_at).date()
 
     def __str__(self):
         return f"Payment {self.amount} for {self.debt.party_name}"

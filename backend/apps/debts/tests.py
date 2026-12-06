@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import User
-from apps.debts.models import Debt, DebtCharge
+from apps.debts.models import Debt, DebtCharge, DebtPayment
 from apps.inventory.models import Product
 from apps.sales.models import Sale
 
@@ -287,3 +287,85 @@ class DebtFlowTests(APITestCase):
         self.assertEqual(sum(c.amount for c in d.charges.all()), d.amount)
         self.assertEqual(sum(c.amount_paid for c in d.charges.all()), d.amount_paid)
         self.assertEqual(DebtCharge.objects.count(), 2)
+
+
+class PaymentDateTests(APITestCase):
+    """Admins and managers can enter a payment received on an earlier day;
+    reports and cash-up count it on that day."""
+
+    def setUp(self):
+        self.admin = User.objects.create_user('admin', password='x', role='admin')
+        self.manager = User.objects.create_user('boss', password='x', role='manager')
+        self.cashier = User.objects.create_user('cash', password='x', role='cashier')
+        self.today = timezone.localdate()
+        self.debt = Debt.objects.create(debt_type='receivable', party_name='Ann',
+                                        amount=Decimal('1000'))
+        DebtCharge.objects.create(debt=self.debt, amount=Decimal('1000'))
+        # The debt was recorded a week ago
+        Debt.objects.filter(pk=self.debt.pk).update(created_at=timezone.now() - timedelta(days=7))
+
+    def pay(self, user, paid_on=None, amount=100):
+        self.client.force_authenticate(user)
+        body = {'amount': amount}
+        if paid_on is not None:
+            body['paid_on'] = paid_on.isoformat() if paid_on else paid_on
+        return self.client.post(f'/api/debts/{self.debt.id}/record_payment/', body, format='json')
+
+    def test_without_a_date_payment_is_today(self):
+        res = self.pay(self.cashier)
+        self.assertEqual(res.status_code, 200, res.data)
+        p = DebtPayment.objects.get()
+        self.assertEqual(timezone.localtime(p.paid_at).date(), self.today)
+        self.assertFalse(p.backdated)
+
+    def test_manager_can_date_payment_back_and_reports_use_that_day(self):
+        day = self.today - timedelta(days=3)
+        res = self.pay(self.manager, day)
+        self.assertEqual(res.status_code, 200, res.data)
+        p = DebtPayment.objects.get()
+        self.assertEqual(timezone.localtime(p.paid_at).date(), day)
+        self.assertEqual(timezone.localtime(p.created_at).date(), self.today)
+        self.assertTrue(p.backdated)
+        self.assertTrue(res.data['payments'][0]['backdated'])
+
+        self.client.force_authenticate(self.admin)
+        q = f'period=custom&start={day}&end={day}'
+        self.assertEqual(self.client.get(f'/api/reports/dashboard/?{q}').data
+                         ['selected']['debt_payments']['total'], 100)
+        q = f'period=custom&start={self.today}&end={self.today}'
+        self.assertEqual(self.client.get(f'/api/reports/dashboard/?{q}').data
+                         ['selected']['debt_payments']['total'], 0)
+        lines = self.client.get(f'/api/cashup/day/?date={day}').data['lines']
+        self.assertEqual([l['kind'] for l in lines], ['Debt payment'])
+        self.assertEqual(self.client.get('/api/cashup/day/').data['lines'], [])
+
+    def test_today_given_explicitly_is_fine_for_cashier(self):
+        self.assertEqual(self.pay(self.cashier, self.today).status_code, 200)
+
+    def test_cashier_cannot_date_payment_back(self):
+        res = self.pay(self.cashier, self.today - timedelta(days=1))
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('paid_on', res.data)
+        self.assertFalse(DebtPayment.objects.exists())
+
+    def test_future_date_rejected(self):
+        res = self.pay(self.admin, self.today + timedelta(days=1))
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('paid_on', res.data)
+
+    def test_cannot_date_before_debt_was_recorded(self):
+        res = self.pay(self.admin, self.today - timedelta(days=8))
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('paid_on', res.data)
+
+    def test_cashed_up_day_is_for_admins_only(self):
+        from apps.cashup.models import CashUp
+        day = self.today - timedelta(days=2)
+        CashUp.objects.create(date=day, counted_cash=0)
+        self.assertEqual(self.pay(self.manager, day).status_code, 400)
+        self.assertEqual(self.pay(self.admin, day).status_code, 200)
+        # The saved cash-up now shows the extra money as a change
+        self.client.force_authenticate(self.admin)
+        cu = CashUp.objects.get()
+        from apps.cashup.services import changes_since
+        self.assertTrue(changes_since(cu))
