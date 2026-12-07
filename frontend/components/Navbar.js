@@ -93,6 +93,31 @@ export default function AppShell({ children }) {
 
   useEffect(() => { setDrawerOpen(false); }, [pathname]);
 
+  // On phones, list tables show each row as a card; every cell needs its
+  // column heading as a label (data-label), kept up to date as rows change.
+  useEffect(() => {
+    let frame = 0;
+    const label = () => {
+      frame = 0;
+      document.querySelectorAll('.table-scroll.stack table').forEach((t) => {
+        const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+        t.querySelectorAll('tbody tr').forEach((tr) => {
+          [...tr.children].forEach((td, i) => {
+            const want = td.colSpan > 1 ? '' : (heads[i] || '');
+            if (td.getAttribute('data-label') !== want) td.setAttribute('data-label', want);
+            // Cells with nothing in them ('—') are left off the phone cards
+            const empty = ['', '—'].includes(td.textContent.trim()) && !td.querySelector('button, a, input');
+            if (empty !== td.hasAttribute('data-empty')) td.toggleAttribute('data-empty', empty);
+          });
+        });
+      });
+    };
+    const obs = new MutationObserver(() => { if (!frame) frame = requestAnimationFrame(label); });
+    obs.observe(document.body, { childList: true, subtree: true });
+    label();
+    return () => { obs.disconnect(); if (frame) cancelAnimationFrame(frame); };
+  }, []);
+
   const logout = () => {
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');

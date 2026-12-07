@@ -407,7 +407,7 @@ export default function PurchasesPage() {
         </div>
       </div>
 
-      <div className="table-scroll">
+      <div className="table-scroll stack">
         <table>
           <thead>
             <tr>

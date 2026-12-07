@@ -61,7 +61,7 @@ export default function CustomersPage() {
       </div>
 
       {/* Summary tiles */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 mb-6">
         <div className="stat-card">
           <p className="stat-label">Total Customers</p>
           <p className="stat-value">{filtered.length}</p>
@@ -70,7 +70,7 @@ export default function CustomersPage() {
           <p className="stat-label">Total Receivables</p>
           <p className="stat-value">{money(totalReceivable)}</p>
         </div>
-        <div className="stat-card green">
+        <div className="stat-card green col-span-2 md:col-span-1">
           <p className="stat-label">Lifetime Sales Value</p>
           <p className="stat-value">{money(totalSpentAll)}</p>
         </div>
@@ -121,7 +121,7 @@ export default function CustomersPage() {
               autoComplete="off"
             />
           </div>
-          <div>
+          <div className="hidden md:block">
             <label>Show per page</label>
             <select value={pageSize} onChange={(e) => setPageSize(parseInt(e.target.value))}>
               <option value={5}>5</option>
@@ -135,7 +135,7 @@ export default function CustomersPage() {
 
       {loading && <p className="text-sm text-slate-500 mb-4">Loading customers…</p>}
 
-      <div className="table-scroll">
+      <div className="table-scroll stack">
         <table>
           <thead>
             <tr>
@@ -166,7 +166,7 @@ export default function CustomersPage() {
                   </Link>
                 </td>
                 <td className="text-sm text-slate-600">{c.phone || '—'}</td>
-                <td className="text-right">{c.sale_count}</td>
+                <td className="text-right phone-hide">{c.sale_count}</td>
                 <td className="text-right font-semibold">{money(c.total_spent)}</td>
                 <td className={`text-right font-semibold ${c.balance > 0 ? 'text-red-600' : 'text-slate-400'}`}>
                   {c.balance > 0 ? money(c.balance) : '—'}
@@ -180,7 +180,7 @@ export default function CustomersPage() {
                     </span>
                   )}
                 </td>
-                <td className="text-sm text-slate-500">{c.last_visit}</td>
+                <td className="text-sm text-slate-500 phone-hide">{c.last_visit}</td>
                 <td className="text-right">
                   <Link href={`/customers/${c.id}`}
                     className="btn btn-secondary btn-sm">

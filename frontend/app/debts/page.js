@@ -317,7 +317,7 @@ export default function DebtsPage() {
             </div>
             <button
               onClick={sendBulkWhatsApp}
-              className="btn btn-success whitespace-nowrap"
+              className="btn btn-success whitespace-nowrap w-full sm:w-auto"
             >
               <MessageCircle /> WhatsApp all
             </button>
@@ -325,8 +325,8 @@ export default function DebtsPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-        <div className="stat-card amber">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 mb-6">
+        <div className="stat-card amber col-span-2 md:col-span-1">
           <p className="stat-label">Total Receivables</p>
           <p className="stat-value">{money(stats.receivable)}</p>
         </div>
@@ -380,8 +380,8 @@ export default function DebtsPage() {
       </SidePanel>
 
       <div className="card mb-4">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <div className="md:col-span-2"><label>Search</label>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="col-span-2"><label>Search</label>
             <input placeholder="Name, phone, or reference…"
               value={search} onChange={(e) => setSearch(e.target.value)} /></div>
           <div><label>Type</label>
@@ -401,7 +401,7 @@ export default function DebtsPage() {
         </div>
       </div>
 
-      <div className="table-scroll">
+      <div className="table-scroll stack">
         <table>
           <thead>
             <tr>
@@ -436,7 +436,7 @@ export default function DebtsPage() {
                     )}
                   </td>
                   <td className="text-right whitespace-nowrap">{money(d.amount)}</td>
-                  <td className="text-right whitespace-nowrap">{money(d.amount_paid)}</td>
+                  <td className="text-right whitespace-nowrap phone-hide">{money(d.amount_paid)}</td>
                   <td className={`text-right font-semibold whitespace-nowrap ${balance > 0 ? 'text-red-600' : 'text-slate-500'}`}>{money(balance)}</td>
                   <td className="whitespace-nowrap">
                     <span className={badgeClass(d.status)}>{d.status}</span>

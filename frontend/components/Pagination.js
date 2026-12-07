@@ -44,15 +44,15 @@ export default function Pagination({
         <b>{totalItems}</b> {label}
       </p>
       <div className="flex items-center gap-1 flex-wrap">
-        <button className="btn btn-secondary btn-sm" onClick={() => goTo(1)} disabled={page === 1}>«</button>
-        <button className="btn btn-secondary btn-sm" onClick={() => goTo(page - 1)} disabled={page === 1}>
-          ← Previous
+        <button className="btn btn-secondary btn-sm pg-edge" onClick={() => goTo(1)} disabled={page === 1} aria-label="First page">«</button>
+        <button className="btn btn-secondary btn-sm" onClick={() => goTo(page - 1)} disabled={page === 1} aria-label="Previous page">
+          ←<span className="pg-word"> Previous</span>
         </button>
         {buttons}
-        <button className="btn btn-secondary btn-sm" onClick={() => goTo(page + 1)} disabled={page === totalPages}>
-          Next →
+        <button className="btn btn-secondary btn-sm" onClick={() => goTo(page + 1)} disabled={page === totalPages} aria-label="Next page">
+          <span className="pg-word">Next </span>→
         </button>
-        <button className="btn btn-secondary btn-sm" onClick={() => goTo(totalPages)} disabled={page === totalPages}>»</button>
+        <button className="btn btn-secondary btn-sm pg-edge" onClick={() => goTo(totalPages)} disabled={page === totalPages} aria-label="Last page">»</button>
       </div>
     </div>
   );
