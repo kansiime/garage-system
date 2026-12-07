@@ -13,6 +13,7 @@ import { useUser, can } from '@/lib/useUser';
 import { PAYMENT_METHODS, methodLabel } from '@/lib/paymentMethods';
 import CustomerNameInput from '@/components/CustomerNameInput';
 import CreditLimitWarning from '@/components/CreditLimitWarning';
+import { MessageCircle, Receipt, TriangleAlert, X } from 'lucide-react';
 import { useCreditCheck, creditPosition } from '@/lib/useCreditCheck';
 
 const todayISO = () => {
@@ -273,10 +274,16 @@ export default function SalesPage() {
       )}
 
       <form onSubmit={submit} className="card mb-6">
-        <p className="card-title">New Sale</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <p className="card-title !mb-0">New Sale</p>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Ref</span>
+            <input aria-label="Reference" value={form.reference} required
+              onChange={(e) => setForm({ ...form, reference: e.target.value })}
+              className="!w-52 !py-1.5 !text-sm font-mono text-slate-600 bg-slate-50" />
+          </div>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
-          <div><label>Reference</label>
-            <input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} required /></div>
           <div><label>Customer Name{form.payment_type !== 'cash' && ' *'}</label>
             <CustomerNameInput
               placeholder={form.payment_type === 'cash' ? 'Walk-in' : 'Required for credit'}
@@ -361,12 +368,12 @@ export default function SalesPage() {
                     <p className="py-2 text-sm font-semibold">{money((it.quantity || 0) * (it.unit_price || 0))}</p></div>
                   <div className="col-span-1 flex justify-end">
                     {items.length > 1 && (
-                      <button type="button" className="btn btn-danger btn-sm" onClick={() => removeItem(i)}>✕</button>
+                      <button type="button" className="btn btn-danger btn-sm" onClick={() => removeItem(i)} aria-label="Remove item"><X /></button>
                     )}
                   </div>
                   {outOfStock && (
-                    <div className="col-span-12 text-xs text-red-600">
-                      ⚠ Only {selected.quantity} in stock for {selected.name}.
+                    <div className="col-span-12 text-xs text-red-600 flex items-center gap-1">
+                      <TriangleAlert className="w-3.5 h-3.5" /> Only {selected.quantity} in stock for {selected.name}.
                     </div>
                   )}
                 </div>
@@ -480,13 +487,13 @@ export default function SalesPage() {
                   </td>
                   <td className="text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                     <button className="btn btn-secondary btn-sm mr-1"
-                      onClick={() => printReceipt(s.id)} title="Open printable receipt">
-                      🧾
+                      onClick={() => printReceipt(s.id)} title="Open printable receipt" aria-label="Open printable receipt">
+                      <Receipt />
                     </button>
                     {s.customer_phone && (
                       <button className="btn btn-success btn-sm"
-                        onClick={() => sendReceiptWhatsApp(s)} title="Send receipt via WhatsApp">
-                        💬
+                        onClick={() => sendReceiptWhatsApp(s)} title="Send receipt via WhatsApp" aria-label="Send receipt via WhatsApp">
+                        <MessageCircle />
                       </button>
                     )}
                   </td>
@@ -587,9 +594,9 @@ export default function SalesPage() {
             )}
 
             <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <button className="btn btn-secondary" onClick={() => printReceipt(selected.id)}>🧾 Receipt</button>
+              <button className="btn btn-secondary" onClick={() => printReceipt(selected.id)}><Receipt /> Receipt</button>
               {selected.customer_phone && (
-                <button className="btn btn-success" onClick={() => sendReceiptWhatsApp(selected)}>💬 WhatsApp</button>
+                <button className="btn btn-success" onClick={() => sendReceiptWhatsApp(selected)}><MessageCircle /> WhatsApp</button>
               )}
               <button className="btn btn-secondary" onClick={() => setSelected(null)}>Close</button>
             </div>

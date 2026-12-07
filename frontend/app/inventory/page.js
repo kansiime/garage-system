@@ -4,6 +4,8 @@ import ProtectedRoute from '@/components/ProtectedRoute';
 import api from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { useUser, can } from '@/lib/useUser';
+import SidePanel from '@/components/SidePanel';
+import { Building2, Plus, X } from 'lucide-react';
 
 function slugify(text) {
   return text
@@ -35,6 +37,7 @@ export default function InventoryPage() {
     cost_price: '', selling_price: '', quantity: '', reorder_level: 5,
   });
   const [editing, setEditing] = useState(null);
+  const [formOpen, setFormOpen] = useState(false);
   const [skuTouched, setSkuTouched] = useState(false);  // user manually edited sku
   const [stockModal, setStockModal] = useState(null);
   const [error, setError] = useState('');
@@ -87,6 +90,7 @@ export default function InventoryPage() {
         selling_price: '', quantity: '', reorder_level: 5 });
       setEditing(null);
       setSkuTouched(false);
+      setFormOpen(false);
       load();
     } catch (err) {
       const d = err.response?.data;
@@ -113,7 +117,17 @@ export default function InventoryPage() {
       cost_price: p.cost_price, selling_price: p.selling_price,
       quantity: p.quantity, reorder_level: p.reorder_level,
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setError('');
+    setFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setFormOpen(false);
+    setEditing(null);
+    setSkuTouched(false);
+    setError('');
+    setForm({ name: '', sku: '', category: '', supplier: '',
+      cost_price: '', selling_price: '', quantity: '', reorder_level: 5 });
   };
 
   const openStockModal = (product, type = 'in') => {
@@ -165,28 +179,33 @@ export default function InventoryPage() {
           </p>
         </div>
         {canManage && (
-          <a href="/suppliers" className="btn btn-secondary">🏢 Manage Suppliers & Categories</a>
+          <div className="flex flex-wrap gap-2">
+            <a href="/suppliers" className="btn btn-secondary"><Building2 /> Suppliers & categories</a>
+            <button type="button" className="btn btn-primary" onClick={() => { closeForm(); setFormOpen(true); }}>
+              <Plus /> Add product
+            </button>
+          </div>
         )}
       </div>
 
-      {error && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{error}</div>
-      )}
-
-      {canManage && (
-        <form onSubmit={submit} className="card mb-6">
-          <p className="card-title">{editing ? 'Edit Product' : 'Add Product'}</p>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-            <div className="md:col-span-2">
+      <SidePanel open={canManage && formOpen} onClose={closeForm}
+        title={editing ? 'Edit product' : 'Add product'}
+        subtitle={editing ? form.name : 'New item for the stock list.'}>
+        <form onSubmit={submit}>
+          {error && (
+            <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{error}</div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="sm:col-span-2">
               <label>Product Name</label>
               <input
                 value={form.name}
                 onChange={(e) => handleNameChange(e.target.value)}
                 placeholder="e.g. Clutch cable"
-                required
+                required autoFocus
               />
             </div>
-            <div className="md:col-span-2">
+            <div className="sm:col-span-2">
               <label>
                 SKU / Code
                 {!editing && !skuTouched && (
@@ -238,19 +257,12 @@ export default function InventoryPage() {
                 onChange={(e) => setForm({ ...form, reorder_level: e.target.value })} />
             </div>
           </div>
-          <div className="mt-4 flex justify-end gap-2">
-            {editing && (
-              <button type="button" className="btn btn-secondary" onClick={() => {
-                setEditing(null);
-                setSkuTouched(false);
-                setForm({ name: '', sku: '', category: '', supplier: '',
-                  cost_price: '', selling_price: '', quantity: '', reorder_level: 5 });
-              }}>Cancel</button>
-            )}
-            <button type="submit" className="btn btn-primary">{editing ? '✓ Update' : '+ Add'} Product</button>
+          <div className="mt-5 flex justify-end gap-2">
+            <button type="button" className="btn btn-secondary" onClick={closeForm}>Cancel</button>
+            <button type="submit" className="btn btn-primary">{editing ? 'Save changes' : 'Add product'}</button>
           </div>
         </form>
-      )}
+      </SidePanel>
 
       <div className="card mb-4">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
@@ -271,7 +283,7 @@ export default function InventoryPage() {
           </div>
           <div className="flex justify-end">
             {search && (
-              <button type="button" className="btn btn-secondary" onClick={() => setSearch('')}>✕ Clear search</button>
+              <button type="button" className="btn btn-secondary" onClick={() => setSearch('')}><X /> Clear search</button>
             )}
           </div>
         </div>

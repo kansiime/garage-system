@@ -408,3 +408,11 @@ textarea:disabled {
     letter-spacing: 0.05em;
   }
 }
+/* ============================================================
+   ICONS, SLIDE-OUT PANELS
+   ============================================================ */
+.btn svg { width: 1rem; height: 1rem; flex-shrink: 0; }
+.btn-sm svg { width: 0.875rem; height: 0.875rem; }
+@keyframes slideIn { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes slideInRight { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }

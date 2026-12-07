@@ -2,20 +2,76 @@
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeftRight, Banknote, Building2, ChartColumn, ChevronsUpDown, HandCoins, KeyRound,
+  LayoutDashboard, LogOut, Menu, Package, Scale, Settings, ShieldCheck, ShoppingBag,
+  Truck, Undo2, Users, Wallet, Wrench, X,
+} from 'lucide-react';
 import api from '@/lib/api';
 import { can } from '@/lib/useUser';
 import ChangePasswordModal from '@/components/ChangePasswordModal';
 
-export default function Navbar() {
+/** Menu sections; links a role can't use are left out, and so is an empty section. */
+function sections(user, dueCount) {
+  return [
+    { links: [{ href: '/dashboard', label: 'Dashboard', Icon: LayoutDashboard, show: true }] },
+    {
+      title: 'Sell',
+      links: [
+        { href: '/sales', label: 'Sales', Icon: ShoppingBag, show: true },
+        { href: '/customers', label: 'Customers', Icon: Users, show: true },
+        { href: '/debts', label: 'Debts', Icon: HandCoins, show: true, badge: dueCount },
+        { href: '/returns', label: 'Returns', Icon: Undo2, show: can.createReturns(user) || can.editDebts(user) },
+      ],
+    },
+    {
+      title: 'Stock',
+      links: [
+        { href: '/inventory', label: 'Inventory', Icon: Package, show: true },
+        { href: '/purchases', label: 'Purchases', Icon: Truck, show: true },
+        { href: '/suppliers', label: 'Suppliers', Icon: Building2, show: can.viewSuppliers(user) },
+        { href: '/product-movement', label: 'Movement', Icon: ArrowLeftRight, show: can.viewExpenses(user) },
+      ],
+    },
+    {
+      title: 'Money',
+      links: [
+        { href: '/cashup', label: 'Cash-up', Icon: Wallet, show: can.cashUp(user) },
+        { href: '/expenses', label: 'Expenses', Icon: Banknote, show: can.viewExpenses(user) },
+        { href: '/reconciliation', label: 'Reconciliation', Icon: Scale, show: can.reconcile(user) },
+        { href: '/reports', label: 'Reports', Icon: ChartColumn, show: can.editDebts(user) || can.viewExpenses(user) },
+      ],
+    },
+    {
+      title: 'Admin',
+      links: [{ href: '/users', label: 'Users & audit log', Icon: ShieldCheck, show: can.manageUsers(user) }],
+    },
+  ]
+    .map((s) => ({ ...s, links: s.links.filter((l) => l.show) }))
+    .filter((s) => s.links.length);
+}
+
+function BrandMark({ size = 'w-9 h-9' }) {
+  return (
+    <div className={`${size} rounded-xl flex items-center justify-center text-white shrink-0 shadow-sm
+      bg-gradient-to-br from-blue-800 via-blue-600 to-teal-600`}>
+      <Wrench className="w-[55%] h-[55%]" strokeWidth={2.25} />
+    </div>
+  );
+}
+
+/**
+ * The app's frame: a sidebar on large screens, a top bar with a slide-out
+ * menu on phones and tablets. Wraps every signed-in page.
+ */
+export default function AppShell({ children }) {
   const router = useRouter();
   const pathname = usePathname();
   const [user, setUser] = useState(null);
   const [brand, setBrand] = useState('Garage MS');
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const [dueCount, setDueCount] = useState(0);
-  const userMenuRef = useRef(null);
 
   useEffect(() => {
     const u = localStorage.getItem('user');
@@ -23,7 +79,7 @@ export default function Navbar() {
     api.get('/auth/settings/').then((r) => setBrand(r.data.name || 'Garage MS')).catch(() => {});
   }, []);
 
-  // Poll for promises every 60 seconds
+  // Debts promised for today or overdue; refreshed every minute and on navigation
   useEffect(() => {
     const fetchPromises = () => {
       api.get('/debts/promises/')
@@ -33,40 +89,9 @@ export default function Navbar() {
     fetchPromises();
     const t = setInterval(fetchPromises, 60000);
     return () => clearInterval(t);
-  }, [pathname]);  // refresh when navigating
+  }, [pathname]);
 
-  useEffect(() => {
-    const onClick = (e) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
-        setUserMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
-  }, []);
-
-  const baseLinks = [
-    { href: '/dashboard',  label: 'Dashboard',  icon: '📊' },
-    { href: '/inventory',  label: 'Inventory',  icon: '📦' },
-    { href: '/sales',      label: 'Sales',      icon: '💰' },
-    { href: '/purchases',  label: 'Purchases',  icon: '🛒' },
-    { href: '/debts',      label: 'Debts',      icon: '🧾', badge: dueCount },
-    { href: '/customers',  label: 'Customers',  icon: '👥' },
-  ];
-
-  const optional = [
-    { href: '/cashup',         label: 'Cash-up',   icon: '💵', show: can.cashUp(user) },
-    { href: '/expenses',       label: 'Expenses',  icon: '💸', show: can.viewExpenses(user) },
-    { href: '/returns',        label: 'Returns',   icon: '↩️', show: can.createReturns(user) || can.editDebts(user) },
-    { href: '/reconciliation', label: 'Recon',     icon: '⚖️', show: can.reconcile(user) },
-    { href: '/reports',        label: 'Reports',   icon: '📈', show: can.editDebts(user) || can.viewExpenses(user) },
-    { href: '/product-movement', label: 'Movement', icon: '📈', show: can.viewExpenses(user) },
-    { href: '/suppliers',      label: 'Suppliers', icon: '🏢', show: can.viewSuppliers(user) },
-    { href: '/users',          label: 'Users',     icon: '🔐', show: can.manageUsers(user) },
-    // { href: '/settings',       label: 'Settings',  icon: '⚙️', show: true },
-  ];
-
-  const links = [...baseLinks, ...optional.filter((l) => l.show)];
+  useEffect(() => { setDrawerOpen(false); }, [pathname]);
 
   const logout = () => {
     localStorage.removeItem('access_token');
@@ -75,103 +100,131 @@ export default function Navbar() {
     router.push('/login');
   };
 
+  const nav = (
+    <SidebarContent brand={brand} user={user} pathname={pathname}
+      groups={sections(user, dueCount)} onLogout={logout} onPassword={() => setPwOpen(true)} />
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-50 lg:pl-64">
+      {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
+
+      {/* Large screens: fixed sidebar */}
+      <aside className="hidden lg:flex fixed inset-y-0 left-0 z-40 w-64 flex-col bg-white border-r border-slate-200">
+        {nav}
+      </aside>
+
+      {/* Phones and tablets: top bar + slide-out menu */}
+      <header className="lg:hidden sticky top-0 z-40 flex items-center gap-3 h-14 px-3 bg-white/95 backdrop-blur border-b border-slate-200">
+        <button type="button" onClick={() => setDrawerOpen(true)} aria-label="Open menu"
+          className="relative p-2 -ml-1 rounded-lg text-slate-700 hover:bg-slate-100">
+          <Menu className="w-5 h-5" />
+          {dueCount > 0 && (
+            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-red-500 ring-2 ring-white" />
+          )}
+        </button>
+        <Link href="/dashboard" className="flex items-center gap-2 min-w-0">
+          <BrandMark size="w-8 h-8" />
+          <span className="font-semibold text-slate-900 truncate">{brand}</span>
+        </Link>
+      </header>
+      {drawerOpen && (
+        <div className="lg:hidden fixed inset-0 z-50">
+          <div className="absolute inset-0 bg-slate-900/40" onClick={() => setDrawerOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] flex flex-col bg-white shadow-xl animate-[slideIn_.18s_ease-out]">
+            <button type="button" onClick={() => setDrawerOpen(false)} aria-label="Close menu"
+              className="absolute top-4 right-3 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
+              <X className="w-5 h-5" />
+            </button>
+            {nav}
+          </aside>
+        </div>
+      )}
+
+      <main className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">{children}</main>
+    </div>
+  );
+}
+
+function SidebarContent({ brand, user, pathname, groups, onLogout, onPassword }) {
+  const isActive = (href) => pathname === href || pathname?.startsWith(`${href}/`);
   return (
     <>
-    {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
-    <nav className="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
-      <div className="max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 gap-2">
-          <Link href="/dashboard" className="flex items-center gap-2 flex-shrink-0 min-w-0">
-            <div className="w-9 h-9 bg-blue-600 rounded-lg flex items-center justify-center text-white text-lg flex-shrink-0">🔧</div>
-            <span className="text-base font-bold text-slate-900 truncate max-w-[160px] hidden sm:inline">{brand}</span>
-          </Link>
+      <Link href="/dashboard" className="flex items-center gap-3 px-5 h-16 shrink-0 pr-12 lg:pr-5">
+        <BrandMark />
+        <span className="font-bold text-slate-900 leading-tight line-clamp-2">{brand}</span>
+      </Link>
 
-          <div className="hidden lg:flex items-center gap-0.5 flex-1 justify-center flex-wrap">
-            {links.map((l) => {
-              const active = pathname === l.href;
+      <nav className="flex-1 overflow-y-auto px-3 pb-4">
+        {groups.map((g, i) => (
+          <div key={g.title || i} className={i ? 'mt-5' : 'mt-1'}>
+            {g.title && (
+              <p className="px-3 mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{g.title}</p>
+            )}
+            {g.links.map(({ href, label, Icon, badge }) => {
+              const active = isActive(href);
               return (
-                <Link key={l.href} href={l.href}
-                  className={`relative px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap ${
-                    active ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}>
-                  <span className="mr-1">{l.icon}</span>{l.label}
-                  {l.badge > 0 && (
-                    <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] px-1 flex items-center justify-center">
-                      {l.badge > 99 ? '99+' : l.badge}
+                <Link key={href} href={href} aria-current={active ? 'page' : undefined}
+                  className={`group flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
+                    active ? 'bg-blue-50 text-blue-700 font-semibold'
+                      : 'text-slate-600 font-medium hover:bg-slate-100 hover:text-slate-900'}`}>
+                  <Icon className={`w-[18px] h-[18px] shrink-0 ${active ? 'text-blue-600' : 'text-slate-400 group-hover:text-slate-600'}`}
+                    strokeWidth={active ? 2.25 : 2} />
+                  <span className="flex-1 truncate">{label}</span>
+                  {badge > 0 && (
+                    <span title="Promised payments due today or overdue"
+                      className="min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-[11px] font-bold flex items-center justify-center">
+                      {badge > 99 ? '99+' : badge}
                     </span>
                   )}
                 </Link>
               );
             })}
           </div>
+        ))}
+      </nav>
 
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <div className="relative" ref={userMenuRef}>
-              <button onClick={() => setUserMenuOpen((o) => !o)}
-                className="flex items-center gap-2 px-2 sm:px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors">
-                <div className="w-7 h-7 bg-blue-600 rounded-full flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
-                  {user?.username?.[0]?.toUpperCase() || '?'}
-                </div>
-                <div className="leading-tight hidden sm:block text-left">
-                  <p className="text-xs font-semibold text-slate-900 max-w-[110px] truncate">{user?.username || 'User'}</p>
-                  <p className="text-[10px] text-slate-500 capitalize">{user?.role}</p>
-                </div>
-                <span className="text-slate-500 text-xs">▾</span>
-              </button>
-
-              {userMenuOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 rounded-lg shadow-lg overflow-hidden z-50">
-                  <div className="px-4 py-3 border-b border-slate-100">
-                    <p className="text-sm font-semibold text-slate-900 truncate">{user?.username}</p>
-                    <p className="text-xs text-slate-500 capitalize">{user?.role}</p>
-                  </div>
-                  <Link href="/settings" onClick={() => setUserMenuOpen(false)}
-                    className="block px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50">⚙️ Settings</Link>
-                  <button onClick={() => { setUserMenuOpen(false); setPwOpen(true); }}
-                    className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
-                    🔑 Change password
-                  </button>
-                  <button onClick={logout}
-                    className="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 border-t border-slate-100">
-                    🚪 Logout
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <button onClick={() => setMenuOpen(!menuOpen)} className="lg:hidden btn btn-secondary btn-sm">
-              ☰
-              {dueCount > 0 && (
-                <span className="ml-1 bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5">
-                  {dueCount}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-
-        {menuOpen && (
-          <div className="lg:hidden pb-3 space-y-1 border-t border-slate-100 pt-3">
-            {links.map((l) => {
-              const active = pathname === l.href;
-              return (
-                <Link key={l.href} href={l.href} onClick={() => setMenuOpen(false)}
-                  className={`flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium ${
-                    active ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100'
-                  }`}>
-                  <span><span className="mr-2">{l.icon}</span>{l.label}</span>
-                  {l.badge > 0 && (
-                    <span className="bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5">
-                      {l.badge}
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </nav>
+      <UserMenu user={user} onLogout={onLogout} onPassword={onPassword} />
     </>
+  );
+}
+
+function UserMenu({ user, onLogout, onPassword }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    const onClick = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, []);
+  const item = 'w-full flex items-center gap-2.5 px-3 py-2 text-sm rounded-md';
+  return (
+    <div ref={ref} className="relative p-3 border-t border-slate-200">
+      {open && (
+        <div className="absolute bottom-full left-3 right-3 mb-2 p-1 bg-white border border-slate-200 rounded-lg shadow-lg">
+          <Link href="/settings" onClick={() => setOpen(false)} className={`${item} text-slate-700 hover:bg-slate-50`}>
+            <Settings className="w-4 h-4 text-slate-400" /> Settings
+          </Link>
+          <button type="button" onClick={() => { setOpen(false); onPassword(); }}
+            className={`${item} text-slate-700 hover:bg-slate-50`}>
+            <KeyRound className="w-4 h-4 text-slate-400" /> Change password
+          </button>
+          <button type="button" onClick={onLogout} className={`${item} text-red-600 hover:bg-red-50`}>
+            <LogOut className="w-4 h-4" /> Log out
+          </button>
+        </div>
+      )}
+      <button type="button" onClick={() => setOpen((o) => !o)}
+        className="w-full flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-slate-100 text-left">
+        <div className="w-8 h-8 rounded-full bg-blue-600 text-white text-sm font-bold flex items-center justify-center shrink-0">
+          {user?.username?.[0]?.toUpperCase() || '?'}
+        </div>
+        <div className="flex-1 min-w-0 leading-tight">
+          <p className="text-sm font-semibold text-slate-900 truncate">{user?.username || 'User'}</p>
+          <p className="text-xs text-slate-500 capitalize">{user?.role}</p>
+        </div>
+        <ChevronsUpDown className="w-4 h-4 text-slate-400" />
+      </button>
+    </div>
   );
 }

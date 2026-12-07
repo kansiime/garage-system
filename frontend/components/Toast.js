@@ -1,5 +1,6 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { Bell, CircleCheck, Info, MessageCircle, TriangleAlert } from 'lucide-react';
 
 const ToastContext = createContext(null);
 
@@ -66,27 +67,27 @@ function ToastItem({ toast, onClose }) {
   const styles = {
     success: {
       bg: 'bg-green-50 border-green-200',
-      icon: '✅',
+      Icon: CircleCheck,
       text: 'text-green-900',
     },
     error: {
       bg: 'bg-red-50 border-red-200',
-      icon: '⚠️',
+      Icon: TriangleAlert,
       text: 'text-red-900',
     },
     warning: {
       bg: 'bg-amber-50 border-amber-200',
-      icon: '🔔',
+      Icon: Bell,
       text: 'text-amber-900',
     },
     info: {
       bg: 'bg-blue-50 border-blue-200',
-      icon: 'ℹ️',
+      Icon: Info,
       text: 'text-blue-900',
     },
   }[toast.type] || {
     bg: 'bg-slate-50 border-slate-200',
-    icon: '💬',
+    Icon: MessageCircle,
     text: 'text-slate-900',
   };
 
@@ -96,7 +97,7 @@ function ToastItem({ toast, onClose }) {
         visible ? 'translate-x-0 opacity-100' : 'translate-x-4 opacity-0'
       }`}
     >
-      <span className="text-lg flex-shrink-0">{styles.icon}</span>
+      <styles.Icon className={`w-5 h-5 flex-shrink-0 mt-px ${styles.text}`} />
       <p className={`text-sm font-medium flex-1 ${styles.text}`}>{toast.message}</p>
       <button
         onClick={onClose}
