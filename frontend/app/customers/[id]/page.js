@@ -231,7 +231,7 @@ export default function CustomerDetailPage() {
       )}
 
       {/* KPI cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4 mb-6">
         <Kpi label="Total Sales" value={s.sale_count} hint="Transactions" />
         <Kpi label="Lifetime Spent" value={money(s.total_spent)} accent="green" hint="Sum of all sales" />
         <Kpi label="Outstanding" value={money(s.outstanding)} accent={s.outstanding > 0 ? 'red' : ''} hint="Current balance owed" />
@@ -421,7 +421,7 @@ function Kpi({ label, value, accent = '', hint }) {
   return (
     <div className={`stat-card ${accent}`}>
       <p className="stat-label">{label}</p>
-      <p className="stat-value">{value}</p>
+      <p className="stat-value !text-lg sm:!text-xl 2xl:!text-2xl whitespace-nowrap">{value}</p>
       {hint && <p className="text-xs text-slate-400 mt-1">{hint}</p>}
     </div>
   );
