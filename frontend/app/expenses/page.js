@@ -114,17 +114,17 @@ export default function ExpensesPage() {
       </div>
 
       <div className="card mb-6">
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
           <div><label>From</label>
             <input type="date" value={filterStart} onChange={(e) => setFilterStart(e.target.value)} /></div>
           <div><label>To</label>
             <input type="date" value={filterEnd} onChange={(e) => setFilterEnd(e.target.value)} /></div>
-          <div><label>Category</label>
+          <div className="col-span-2 md:col-span-1"><label>Category</label>
             <select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}>
               <option value="">All</option>
               {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select></div>
-          <div className="md:col-span-2"><label>Search</label>
+          <div className="col-span-2"><label>Search</label>
             <input placeholder="Search description…"
               value={search} onChange={(e) => setSearch(e.target.value)} /></div>
         </div>
@@ -136,7 +136,7 @@ export default function ExpensesPage() {
         </div>
       </div>
 
-      <div className="table-scroll">
+      <div className="table-scroll stack">
         <table>
           <thead>
             <tr>

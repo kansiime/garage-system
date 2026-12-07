@@ -271,7 +271,7 @@ export default function InventoryPage() {
             <input placeholder="Search by name, SKU, category, or supplier…"
               value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />
           </div>
-          <div>
+          <div className="hidden md:block">
             <label>Show per page</label>
             <select value={pageSize} onChange={(e) => setPageSize(parseInt(e.target.value))}>
               <option value={5}>5</option>
@@ -281,7 +281,7 @@ export default function InventoryPage() {
               <option value={100}>100</option>
             </select>
           </div>
-          <div className="flex justify-end">
+          <div className={search ? 'flex justify-end' : 'hidden md:flex justify-end'}>
             {search && (
               <button type="button" className="btn btn-secondary" onClick={() => setSearch('')}><X /> Clear search</button>
             )}
@@ -289,7 +289,7 @@ export default function InventoryPage() {
         </div>
       </div>
 
-      <div className="table-scroll">
+      <div className="table-scroll stack">
         <table>
           <thead>
             <tr>

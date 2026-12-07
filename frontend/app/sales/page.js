@@ -431,7 +431,7 @@ export default function SalesPage() {
         </div>
       </div>
 
-      <div className="table-scroll">
+      <div className="table-scroll stack">
         <table>
           <thead>
             <tr>
@@ -470,12 +470,12 @@ export default function SalesPage() {
                   <td>{s.customer_name || 'Walk-in'}</td>
                   <td className="capitalize">{s.payment_type}</td>
                   <td className="text-right font-medium">{money(s.total_amount)}</td>
-                  <td className="text-right">{money(s.amount_paid)}</td>
+                  <td className="text-right phone-hide">{money(s.amount_paid)}</td>
                   <td className={`text-right ${parseFloat(s.balance) > 0 ? 'text-red-600 font-semibold' : ''}`}>
                     {money(s.balance)}
                   </td>
                   <td><span className={badgeClass(liveStatus)}>{liveStatus}</span></td>
-                  <td>
+                  <td className="phone-hide">
                     {debtBal > 0 ? (
                       <Link href={`/debts?search=${encodeURIComponent(s.reference)}`}
                         className="badge badge-red hover:bg-red-200" onClick={(e) => e.stopPropagation()}>
