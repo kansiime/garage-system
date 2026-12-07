@@ -6,6 +6,8 @@ import Pagination from '@/components/Pagination';
 import api, { apiError } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { usePagination } from '@/lib/usePagination';
+import SidePanel from '@/components/SidePanel';
+import { Plus, X } from 'lucide-react';
 
 export default function ReturnsPage() {
   const [returns, setReturns] = useState([]);
@@ -21,6 +23,7 @@ export default function ReturnsPage() {
   });
   const [items, setItems] = useState([{ product: '', quantity: 1, unit_price: 0 }]);
   const [error, setError] = useState('');
+  const [newOpen, setNewOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const load = async () => {
@@ -84,6 +87,7 @@ export default function ReturnsPage() {
         })),
       });
       resetForm();
+      setNewOpen(false);
       load();
     } catch (err) {
       setError(apiError(err, 'Could not save return.'));
@@ -115,17 +119,22 @@ export default function ReturnsPage() {
 
   return (
     <ProtectedRoute>
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Returns</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Handle goods returned by customers or sent back to suppliers. Stock adjusts automatically.
-        </p>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex-1 min-w-[16rem]">
+          <h1 className="text-2xl font-bold text-slate-900">Returns</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Handle goods returned by customers or sent back to suppliers. Stock adjusts automatically.
+          </p>
+        </div>
+        <button type="button" className="btn btn-primary" onClick={() => { setError(''); setNewOpen(true); }}>
+          <Plus /> New return
+        </button>
       </div>
 
-      {error && (<div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{error}</div>)}
-
-      <form onSubmit={submit} className="card mb-6">
-        <p className="card-title">New Return</p>
+      <SidePanel open={newOpen} onClose={() => setNewOpen(false)} title="New return" wide
+        subtitle="Stock adjusts automatically when you save.">
+      <form onSubmit={submit}>
+        {error && (<div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{error}</div>)}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
           <div><label>Reference</label>
             <input value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} required /></div>
@@ -183,7 +192,7 @@ export default function ReturnsPage() {
                   <p className="py-2 text-sm font-semibold">{money((it.quantity || 0) * (it.unit_price || 0))}</p></div>
                 <div className="col-span-1 flex justify-end">
                   {items.length > 1 && (
-                    <button type="button" className="btn btn-danger btn-sm" onClick={() => removeItem(i)}>✕</button>
+                    <button type="button" className="btn btn-danger btn-sm" onClick={() => removeItem(i)} aria-label="Remove item"><X /></button>
                   )}
                 </div>
               </div>
@@ -202,6 +211,7 @@ export default function ReturnsPage() {
           </div>
         </div>
       </form>
+      </SidePanel>
 
       <div className="card mb-4">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">

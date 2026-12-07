@@ -278,7 +278,7 @@ export default function DebtsPage() {
   return (
     <ProtectedRoute>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="flex-1 min-w-[16rem]">
           <h1 className="text-2xl font-bold text-slate-900">Debts</h1>
           <p className="text-sm text-slate-500 mt-1">
             <b>Receivables</b> — money owed to you. <b>Payables</b> — money you owe.

@@ -4,6 +4,8 @@ import ProtectedRoute from '@/components/ProtectedRoute';
 import Pagination from '@/components/Pagination';
 import api from '@/lib/api';
 import { usePagination } from '@/lib/usePagination';
+import SidePanel from '@/components/SidePanel';
+import { Pencil, Plus, Trash2, X } from 'lucide-react';
 
 export default function SuppliersPage() {
   const [suppliers, setSuppliers] = useState([]);
@@ -12,6 +14,7 @@ export default function SuppliersPage() {
   const [cForm, setCForm] = useState({ name: '', description: '' });
   const [editingS, setEditingS] = useState(null);
   const [error, setError] = useState('');
+  const [panel, setPanel] = useState(null);  // 'supplier' | 'category' | null
 
   // Supplier filters
   const [sSearch, setSSearch] = useState('');
@@ -39,6 +42,7 @@ export default function SuppliersPage() {
       else await api.post('/inventory/suppliers/', sForm);
       setSForm({ name: '', phone: '', email: '', address: '' });
       setEditingS(null);
+      setPanel(null);
       load();
     } catch (err) {
       const d = err.response?.data;
@@ -52,6 +56,7 @@ export default function SuppliersPage() {
     try {
       await api.post('/inventory/categories/', cForm);
       setCForm({ name: '', description: '' });
+      setPanel(null);
       load();
     } catch (err) {
       const d = err.response?.data;
@@ -62,7 +67,27 @@ export default function SuppliersPage() {
   const editSupplier = (s) => {
     setEditingS(s.id);
     setSForm({ name: s.name, phone: s.phone || '', email: s.email || '', address: s.address || '' });
+    setError('');
+    setPanel('supplier');
   };
+
+  const openPanel = (which) => {
+    setEditingS(null);
+    setSForm({ name: '', phone: '', email: '', address: '' });
+    setCForm({ name: '', description: '' });
+    setError('');
+    setPanel(which);
+  };
+
+  const closePanel = () => {
+    setPanel(null);
+    setEditingS(null);
+    setError('');
+  };
+
+  const errorBox = error && (
+    <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{error}</div>
+  );
 
   const deleteSupplier = async (id) => {
     if (!confirm('Delete this supplier?')) return;
@@ -118,22 +143,17 @@ export default function SuppliersPage() {
         <p className="text-sm text-slate-500 mt-1">Manage who you buy from and how you group products</p>
       </div>
 
-      {error && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{error}</div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* ============ SUPPLIERS ============ */}
-        <div>
-          <form onSubmit={submitSupplier} className="card mb-4">
-            <p className="card-title">{editingS ? 'Edit Supplier' : 'Add Supplier'}</p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div className="md:col-span-2">
+      <SidePanel open={panel === 'supplier'} onClose={closePanel}
+        title={editingS ? 'Edit supplier' : 'Add supplier'} subtitle={editingS ? sForm.name : 'Someone you buy stock from.'}>
+          <form onSubmit={submitSupplier}>
+            {errorBox}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2">
                 <label>Name</label>
                 <input value={sForm.name}
                   onChange={(e) => setSForm({ ...sForm, name: e.target.value })}
                   placeholder="e.g. Kagaba Investments"
-                  required />
+                  required autoFocus />
               </div>
               <div>
                 <label>Phone</label>
@@ -147,25 +167,55 @@ export default function SuppliersPage() {
                   onChange={(e) => setSForm({ ...sForm, email: e.target.value })}
                   placeholder="Optional" />
               </div>
-              <div className="md:col-span-2">
+              <div className="sm:col-span-2">
                 <label>Address</label>
                 <textarea rows={2} value={sForm.address}
                   onChange={(e) => setSForm({ ...sForm, address: e.target.value })}
                   placeholder="e.g. Kijungu Mbarara" />
               </div>
             </div>
-            <div className="mt-4 flex gap-2 justify-end">
-              {editingS && (
-                <button type="button" className="btn btn-secondary" onClick={() => {
-                  setEditingS(null);
-                  setSForm({ name: '', phone: '', email: '', address: '' });
-                }}>Cancel</button>
-              )}
+            <div className="mt-5 flex gap-2 justify-end">
+              <button type="button" className="btn btn-secondary" onClick={closePanel}>Cancel</button>
               <button type="submit" className="btn btn-primary">
-                {editingS ? '✓ Update' : '+ Add'} Supplier
+                {editingS ? 'Save changes' : 'Add supplier'}
               </button>
             </div>
           </form>
+      </SidePanel>
+
+      <SidePanel open={panel === 'category'} onClose={closePanel} title="Add category"
+        subtitle="A group for products, e.g. Tyres or Filters.">
+          <form onSubmit={submitCategory}>
+            {errorBox}
+            <div className="grid grid-cols-1 gap-3">
+              <div>
+                <label>Name</label>
+                <input value={cForm.name}
+                  onChange={(e) => setCForm({ ...cForm, name: e.target.value })}
+                  placeholder="e.g. Tyres"
+                  required autoFocus />
+              </div>
+              <div>
+                <label>Description</label>
+                <input value={cForm.description}
+                  onChange={(e) => setCForm({ ...cForm, description: e.target.value })}
+                  placeholder="Optional" />
+              </div>
+            </div>
+            <div className="mt-5 flex gap-2 justify-end">
+              <button type="button" className="btn btn-secondary" onClick={closePanel}>Cancel</button>
+              <button className="btn btn-primary">Add category</button>
+            </div>
+          </form>
+      </SidePanel>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* ============ SUPPLIERS ============ */}
+        <div>
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <h2 className="text-lg font-semibold text-slate-900">Suppliers <span className="text-slate-400 font-normal">({suppliers.length})</span></h2>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => openPanel('supplier')}><Plus /> Add supplier</button>
+          </div>
 
           {/* Supplier filters */}
           <div className="card mb-4">
@@ -195,7 +245,7 @@ export default function SuppliersPage() {
                   {filteredSuppliers.length} match{filteredSuppliers.length !== 1 ? 'es' : ''}
                 </span>
                 <button type="button" onClick={() => setSSearch('')}
-                  className="btn btn-secondary btn-sm">✕ Clear search</button>
+                  className="btn btn-secondary btn-sm"><X /> Clear search</button>
               </div>
             )}
           </div>
@@ -224,8 +274,10 @@ export default function SuppliersPage() {
                     <td className="text-sm">{s.phone || '—'}</td>
                     <td className="text-sm text-slate-600 truncate max-w-[180px]">{s.email || '—'}</td>
                     <td className="text-right whitespace-nowrap">
-                      <button className="btn btn-secondary btn-sm mr-1" onClick={() => editSupplier(s)}>Edit</button>
-                      <button className="btn btn-danger btn-sm" onClick={() => deleteSupplier(s.id)}>Del</button>
+                      <button className="btn btn-secondary btn-sm mr-1" onClick={() => editSupplier(s)}
+                        title="Edit supplier" aria-label="Edit supplier"><Pencil /></button>
+                      <button className="btn btn-secondary btn-sm text-red-600 hover:!bg-red-50 hover:!border-red-300"
+                        onClick={() => deleteSupplier(s.id)} title="Delete supplier" aria-label="Delete supplier"><Trash2 /></button>
                     </td>
                   </tr>
                 ))}
@@ -246,27 +298,10 @@ export default function SuppliersPage() {
 
         {/* ============ CATEGORIES ============ */}
         <div>
-          <form onSubmit={submitCategory} className="card mb-4">
-            <p className="card-title">Add Category</p>
-            <div className="grid grid-cols-1 gap-3">
-              <div>
-                <label>Name</label>
-                <input value={cForm.name}
-                  onChange={(e) => setCForm({ ...cForm, name: e.target.value })}
-                  placeholder="e.g. Tyres"
-                  required />
-              </div>
-              <div>
-                <label>Description</label>
-                <input value={cForm.description}
-                  onChange={(e) => setCForm({ ...cForm, description: e.target.value })}
-                  placeholder="Optional" />
-              </div>
-            </div>
-            <div className="mt-4 flex justify-end">
-              <button className="btn btn-primary">+ Add Category</button>
-            </div>
-          </form>
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <h2 className="text-lg font-semibold text-slate-900">Categories <span className="text-slate-400 font-normal">({categories.length})</span></h2>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => openPanel('category')}><Plus /> Add category</button>
+          </div>
 
           {/* Category filters */}
           <div className="card mb-4">
@@ -296,7 +331,7 @@ export default function SuppliersPage() {
                   {filteredCategories.length} match{filteredCategories.length !== 1 ? 'es' : ''}
                 </span>
                 <button type="button" onClick={() => setCSearch('')}
-                  className="btn btn-secondary btn-sm">✕ Clear search</button>
+                  className="btn btn-secondary btn-sm"><X /> Clear search</button>
               </div>
             )}
           </div>
@@ -323,7 +358,8 @@ export default function SuppliersPage() {
                     <td className="font-medium">{c.name}</td>
                     <td className="text-slate-600 text-sm">{c.description || '—'}</td>
                     <td className="text-right whitespace-nowrap">
-                      <button className="btn btn-danger btn-sm" onClick={() => deleteCategory(c.id)}>Del</button>
+                      <button className="btn btn-secondary btn-sm text-red-600 hover:!bg-red-50 hover:!border-red-300"
+                        onClick={() => deleteCategory(c.id)} title="Delete category" aria-label="Delete category"><Trash2 /></button>
                     </td>
                   </tr>
                 ))}
