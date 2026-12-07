@@ -8,7 +8,8 @@ import { useUser, can } from '@/lib/useUser';
 import PeriodPicker, { DEFAULT_PERIOD, periodQuery, periodRange } from '@/components/PeriodPicker';
 import CashFlow from '@/components/CashFlow';
 import {
-  Banknote, Briefcase, ChartColumn, CircleCheck, HandCoins, Package, ShoppingBag, TrendingUp, Truck,
+  ArrowRight, Banknote, Briefcase, ChartColumn, CircleCheck, Coffee, HandCoins, Package, PhoneCall,
+  ShoppingBag, TrendingUp, Truck,
 } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -66,6 +67,22 @@ export default function Dashboard() {
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rangeKey]);
+
+  // A quiet period: nothing sold, paid or spent. The page then shows what's
+  // worth doing instead of a wall of zeros.
+  const quiet = !!data?.selected && !data.selected.sales.count && !data.selected.debt_payments.count
+    && !data.selected.expenses && !data.selected.purchases;
+  const [recent, setRecent] = useState(null);   // last 7 days, shown on a quiet day
+  const [promises, setPromises] = useState(null);
+  useEffect(() => {
+    if (!quiet) return;
+    if (period.key === 'today') {
+      api.get(`/reports/dashboard/?${periodQuery({ ...DEFAULT_PERIOD, key: 'week' })}`)
+        .then((r) => setRecent(r.data.selected)).catch(() => {});
+    }
+    api.get('/debts/promises/').then((r) => setPromises(r.data)).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quiet, rangeKey]);
 
   const cashesUp = can.cashUp(user);
   useEffect(() => {
@@ -131,12 +148,17 @@ export default function Dashboard() {
             </h1>
             <div className="mt-5">
               <p className="text-xs uppercase tracking-wider text-blue-100 font-semibold">Sales · {label}</p>
-              {sel ? (
-                <p className="text-4xl md:text-5xl font-bold mt-1 tabular-nums">{money(sel.sales.total)}</p>
-              ) : (
+              {!sel ? (
                 <div className="h-12 w-64 bg-white/20 rounded-lg mt-1 animate-pulse" />
+              ) : quiet ? (
+                <>
+                  <p className="text-3xl md:text-4xl font-bold mt-1">No sales yet {label}</p>
+                  <p className="text-sm text-blue-100 mt-2">The first one will show up here as soon as it&apos;s recorded.</p>
+                </>
+              ) : (
+                <p className="text-4xl md:text-5xl font-bold mt-1 tabular-nums">{money(sel.sales.total)}</p>
               )}
-              {sel && (
+              {sel && !quiet && (
                 <p className="text-sm text-blue-100 mt-2">
                   {sel.sales.count} sale{sel.sales.count !== 1 && 's'} ·{' '}
                   <span className="text-white font-semibold">{money(sel.sales.profit)}</span> profit ·{' '}
@@ -168,6 +190,24 @@ export default function Dashboard() {
 
       {sel && (
         <div className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+          {quiet && (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+              <QuietCard className="lg:col-span-2" label={label} money={money} data={data} recent={recent}
+                promises={promises} user={user} />
+              <div className="card flex flex-col gap-3">
+                <p className="card-title mb-0">Money owed now</p>
+                <OwedCard href="/debts" tone="amber" label="Customers owe you"
+                  value={money(data.receivables)} count={data.receivables_count} />
+                <OwedCard href="/debts" tone="red" label="You owe suppliers"
+                  value={money(data.payables)} count={data.payables_count} />
+                <div className="mt-auto pt-3 border-t border-slate-100">
+                  <Line label="Stock value" value={money(data.stock_value)} />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {!quiet && (<>
           {/* KPI tiles */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <Kpi Icon={HandCoins} tint="bg-amber-50 text-amber-600" label="Debts paid" value={money(sel.debt_payments.total)}
@@ -258,6 +298,7 @@ export default function Dashboard() {
               </div>
             </div>
           </div>
+          </>)}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Low stock */}
@@ -316,6 +357,75 @@ export default function Dashboard() {
         </div>
       )}
     </ProtectedRoute>
+  );
+}
+
+/** Shown instead of the figures when nothing has happened yet in the period. */
+function QuietCard({ className, label, money, data, recent, promises, user }) {
+  const due = promises?.total_due || 0;
+  const tasks = [];
+  if (can.recordPayment(user) && data.receivables_count) {
+    tasks.push({
+      Icon: PhoneCall, tint: 'bg-amber-50 text-amber-600', href: '/debts', action: 'Open debts',
+      title: due
+        ? `${due} customer${due !== 1 ? 's' : ''} promised to pay by today`
+        : 'Follow up on money owed',
+      text: `Customers owe ${money(data.receivables)} across ${data.receivables_count} open debt${data.receivables_count !== 1 ? 's' : ''}. A quick call or WhatsApp often brings some in.`,
+    });
+  }
+  if (data.low_stock) {
+    tasks.push({
+      Icon: Package, tint: 'bg-red-50 text-red-600', href: '/inventory', action: 'See items',
+      title: `${data.low_stock} item${data.low_stock !== 1 ? 's are' : ' is'} running low`,
+      text: 'Order now so you have them when customers come in.',
+    });
+  }
+  tasks.push({
+    Icon: ShoppingBag, tint: 'bg-blue-50 text-blue-600', href: '/sales', action: 'New sale',
+    title: 'Record a sale',
+    text: 'Sales, profit and cash for the day fill in as soon as the first one is saved.',
+  });
+  return (
+    <div className={`card ${className}`}>
+      <div className="flex items-start gap-3 mb-5">
+        <div className="w-10 h-10 shrink-0 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center">
+          <Coffee className="w-5 h-5" />
+        </div>
+        <div>
+          <p className="font-semibold text-slate-900">Quiet so far {label}</p>
+          <p className="text-sm text-slate-500">Nothing sold, paid or spent yet. Here&apos;s what&apos;s worth doing meanwhile.</p>
+        </div>
+      </div>
+      <ul className="space-y-3">
+        {tasks.map(({ Icon, tint, href, action, title, text }) => (
+          <li key={href}>
+            <Link href={href}
+              className="group flex items-center gap-4 p-3 rounded-xl border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 transition-colors">
+              <div className={`w-9 h-9 shrink-0 rounded-lg ${tint} flex items-center justify-center`}><Icon className="w-[18px] h-[18px]" /></div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-slate-900">{title}</p>
+                <p className="text-xs text-slate-500 mt-0.5">{text}</p>
+              </div>
+              <span className="hidden sm:flex items-center gap-1 text-sm font-medium text-blue-600 whitespace-nowrap">
+                {action} <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {recent && (
+        <div className="mt-5 pt-4 border-t border-slate-100">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">For comparison · last 7 days</p>
+          <div className="grid grid-cols-3 gap-3 text-sm">
+            <div><p className="text-slate-500 text-xs">Sales</p><p className="font-semibold tabular-nums">{money(recent.sales.total)}</p>
+              <p className="text-xs text-slate-400">{recent.sales.count} sale{recent.sales.count !== 1 && 's'}</p></div>
+            <div><p className="text-slate-500 text-xs">Debts paid</p><p className="font-semibold tabular-nums">{money(recent.debt_payments.total)}</p>
+              <p className="text-xs text-slate-400">{recent.debt_payments.count} payment{recent.debt_payments.count !== 1 && 's'}</p></div>
+            <div><p className="text-slate-500 text-xs">Net cash</p><p className="font-semibold tabular-nums">{money(recent.cash?.net_cash ?? 0)}</p></div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
