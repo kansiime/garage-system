@@ -4,7 +4,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeftRight, Banknote, Building2, ChartColumn, ChevronsUpDown, HandCoins, KeyRound,
-  LayoutDashboard, LogOut, Menu, Package, Scale, Settings, ShieldCheck, ShoppingBag,
+  LayoutDashboard, LogOut, Menu, Moon, Sun, Package, Scale, Settings, ShieldCheck, ShoppingBag,
   Truck, Undo2, Users, Wallet, Wrench, X,
 } from 'lucide-react';
 import api from '@/lib/api';
@@ -53,8 +53,8 @@ function sections(user, dueCount) {
 
 function BrandMark({ size = 'w-9 h-9' }) {
   return (
-    <div className={`${size} rounded-xl flex items-center justify-center text-white shrink-0 shadow-sm
-      bg-gradient-to-br from-blue-800 via-blue-600 to-teal-600`}>
+    <div className={`${size} rounded-xl flex items-center justify-center text-white shrink-0 shadow-sm`}
+      style={{ background: 'linear-gradient(135deg, #1e40af, #2563eb 50%, #0d9488)' }}>
       <Wrench className="w-[55%] h-[55%]" strokeWidth={2.25} />
     </div>
   );
@@ -191,7 +191,15 @@ function SidebarContent({ brand, user, pathname, groups, onLogout, onPassword })
 
 function UserMenu({ user, onLogout, onPassword }) {
   const [open, setOpen] = useState(false);
+  const [dark, setDark] = useState(false);
   const ref = useRef(null);
+  useEffect(() => { setDark(document.documentElement.classList.contains('dark')); }, []);
+  const toggleTheme = () => {
+    const next = !dark;
+    setDark(next);
+    document.documentElement.classList.toggle('dark', next);
+    try { localStorage.setItem('theme', next ? 'dark' : 'light'); } catch { /* ignore */ }
+  };
   useEffect(() => {
     const onClick = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
     document.addEventListener('mousedown', onClick);
@@ -205,6 +213,10 @@ function UserMenu({ user, onLogout, onPassword }) {
           <Link href="/settings" onClick={() => setOpen(false)} className={`${item} text-slate-700 hover:bg-slate-50`}>
             <Settings className="w-4 h-4 text-slate-400" /> Settings
           </Link>
+          <button type="button" onClick={toggleTheme} className={`${item} text-slate-700 hover:bg-slate-50`}>
+            {dark ? <Sun className="w-4 h-4 text-slate-400" /> : <Moon className="w-4 h-4 text-slate-400" />}
+            {dark ? 'Light mode' : 'Dark mode'}
+          </button>
           <button type="button" onClick={() => { setOpen(false); onPassword(); }}
             className={`${item} text-slate-700 hover:bg-slate-50`}>
             <KeyRound className="w-4 h-4 text-slate-400" /> Change password
