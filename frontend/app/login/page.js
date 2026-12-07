@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { auth } from '@/lib/api';
+import { ChartColumn, HandCoins, Package, ShoppingBag, TriangleAlert, Wrench } from 'lucide-react';
 
 export default function LoginPage() {
   const [username, setUsername] = useState('');
@@ -42,7 +43,7 @@ export default function LoginPage() {
       {/* Left panel — branding */}
       <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-blue-900 via-blue-800 to-blue-600 text-white p-12 flex-col justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-white/20 rounded-lg flex items-center justify-center text-xl">🔧</div>
+          <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center"><Wrench className="w-5 h-5" strokeWidth={2.25} /></div>
           <span className="text-xl font-bold tracking-tight">{brand}</span>
         </div>
 
@@ -57,13 +58,13 @@ export default function LoginPage() {
 
           <div className="mt-10 grid grid-cols-2 gap-4 max-w-md">
             {[
-              ['📦', 'Inventory'],
-              ['💰', 'Sales & Profit'],
-              ['📊', 'Reports'],
-              ['🧾', 'Debts'],
-            ].map(([icon, label]) => (
+              [Package, 'Inventory'],
+              [ShoppingBag, 'Sales & Profit'],
+              [ChartColumn, 'Reports'],
+              [HandCoins, 'Debts'],
+            ].map(([Icon, label]) => (
               <div key={label} className="flex items-center gap-3 bg-white/10 rounded-lg px-4 py-3">
-                <span className="text-2xl">{icon}</span>
+                <Icon className="w-5 h-5 text-blue-100" />
                 <span className="text-sm font-medium">{label}</span>
               </div>
             ))}
@@ -77,7 +78,7 @@ export default function LoginPage() {
       <div className="flex-1 flex items-center justify-center p-6 lg:p-12">
         <div className="w-full max-w-md">
           <div className="lg:hidden flex items-center gap-3 mb-8 justify-center">
-            <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center text-white text-xl">🔧</div>
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white bg-gradient-to-br from-blue-800 via-blue-600 to-teal-600"><Wrench className="w-5 h-5" strokeWidth={2.25} /></div>
             <span className="text-xl font-bold">{brand}</span>
           </div>
 
@@ -86,7 +87,7 @@ export default function LoginPage() {
 
           {error && (
             <div className="mb-5 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg flex items-start gap-2">
-              <span>⚠️</span>
+              <TriangleAlert className="w-4 h-4 mt-0.5 shrink-0" />
               <span>{error}</span>
             </div>
           )}

@@ -173,7 +173,7 @@ export default function CustomersPage() {
                     <span className="text-slate-400">—</span>
                   ) : (
                     <span className={c.balance > c.credit_limit ? 'text-red-600 font-semibold' : 'text-slate-700'}>
-                      {money(c.credit_limit)}{c.balance > c.credit_limit && ' ⚠ over'}
+                      {money(c.credit_limit)}{c.balance > c.credit_limit && <span className="ml-1.5 badge badge-red">over</span>}
                     </span>
                   )}
                 </td>

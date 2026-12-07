@@ -1,4 +1,5 @@
 'use client';
+import { TriangleAlert } from 'lucide-react';
 
 /**
  * Shows where a customer stands against their credit limit. When over, an
@@ -17,7 +18,7 @@ export default function CreditLimitWarning({ position, money, canOverride, overr
   }
   return (
     <div className="mb-4 p-3 rounded-lg border text-sm bg-red-50 border-red-200 text-red-800">
-      <b>⚠ Over credit limit.</b> {p.name} already owes {money(p.owed)} and their limit is {money(p.limit)},
+      <b><TriangleAlert className="inline w-4 h-4 -mt-0.5 mr-1" />Over credit limit.</b> {p.name} already owes {money(p.owed)} and their limit is {money(p.limit)},
       so they can take at most <b>{money(p.room)}</b> more on credit. {verb} {money(p.unpaid)} unpaid
       {p.room < p.unpaid && <> — that&apos;s <b>{money(p.unpaid - p.room)}</b> too much</>}.
       {canOverride ? (

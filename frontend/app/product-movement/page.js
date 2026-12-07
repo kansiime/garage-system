@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import api, { downloadFile } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
+import { PackageX, Rocket, Snail } from 'lucide-react';
 
 export default function ProductMovementPage() {
   const [period, setPeriod] = useState('month');
@@ -125,13 +126,13 @@ export default function ProductMovementPage() {
           <div className="mb-4 border-b border-slate-200">
             <div className="flex gap-1">
               <TabBtn active={activeTab === 'fast'} onClick={() => setActiveTab('fast')}>
-                🚀 Fast Movers ({data.fast_movers.length})
+                <Rocket className="w-4 h-4" /> Fast Movers ({data.fast_movers.length})
               </TabBtn>
               <TabBtn active={activeTab === 'slow'} onClick={() => setActiveTab('slow')}>
-                🐢 Slow Movers ({data.slow_movers.length})
+                <Snail className="w-4 h-4" /> Slow Movers ({data.slow_movers.length})
               </TabBtn>
               <TabBtn active={activeTab === 'dead'} onClick={() => setActiveTab('dead')}>
-                💀 Dead Stock ({data.dead_stock.length})
+                <PackageX className="w-4 h-4" /> Dead Stock ({data.dead_stock.length})
               </TabBtn>
             </div>
           </div>
@@ -217,7 +218,7 @@ export default function ProductMovementPage() {
 function TabBtn({ active, onClick, children }) {
   return (
     <button onClick={onClick}
-      className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap ${
+      className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors whitespace-nowrap ${
         active ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800'
       }`}>
       {children}

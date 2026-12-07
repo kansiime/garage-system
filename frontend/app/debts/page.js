@@ -9,6 +9,8 @@ import { usePagination } from '@/lib/usePagination';
 import { useUser, can } from '@/lib/useUser';
 import { useToast } from '@/components/Toast';
 import CreditLimitWarning from '@/components/CreditLimitWarning';
+import SidePanel from '@/components/SidePanel';
+import { Bell, History, MessageCircle, Pencil, Plus, StickyNote, Trash2 } from 'lucide-react';
 import { useCreditCheck, creditPosition } from '@/lib/useCreditCheck';
 import { openWhatsApp, renderTemplate, DEFAULT_TEMPLATES } from '@/lib/whatsapp';
 import { PAYMENT_METHODS } from '@/lib/paymentMethods';
@@ -50,6 +52,7 @@ export default function DebtsPage() {
   const [savingFollowUp, setSavingFollowUp] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [newOpen, setNewOpen] = useState(false);
 
   const load = async () => {
     const [d, p, gs] = await Promise.all([
@@ -92,6 +95,7 @@ export default function DebtsPage() {
         : `Debt recorded for ${res.data.party_name}`);
       setForm({ debt_type: 'receivable', party_name: '', party_phone: '',
         amount: '', reference: '', notes: '', promised_date: '', override_credit_limit: false });
+      setNewOpen(false);
       load();
     } catch (err) {
       const msg = apiError(err, 'Could not save debt.');
@@ -273,18 +277,25 @@ export default function DebtsPage() {
 
   return (
     <ProtectedRoute>
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Debts</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          <b>Receivables</b> — money owed to you. <b>Payables</b> — money you owe.
-        </p>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Debts</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            <b>Receivables</b> — money owed to you. <b>Payables</b> — money you owe.
+          </p>
+        </div>
+        {canEdit && (
+          <button type="button" className="btn btn-primary" onClick={() => { setError(''); setNewOpen(true); }}>
+            <Plus /> New debt
+          </button>
+        )}
       </div>
 
       {/* Promise banner */}
       {promises.total_due > 0 && (
         <div className="mb-6 p-4 rounded-lg bg-amber-50 border border-amber-200">
           <div className="flex items-start gap-3 flex-wrap">
-            <span className="text-2xl">🔔</span>
+            <span className="w-9 h-9 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center shrink-0"><Bell className="w-5 h-5" /></span>
             <div className="flex-1 min-w-0">
               <p className="font-semibold text-amber-900">
                 {promises.total_due} payment promise{promises.total_due !== 1 && 's'} need attention
@@ -308,7 +319,7 @@ export default function DebtsPage() {
               onClick={sendBulkWhatsApp}
               className="btn btn-success whitespace-nowrap"
             >
-              💬 WhatsApp all
+              <MessageCircle /> WhatsApp all
             </button>
           </div>
         </div>
@@ -329,22 +340,18 @@ export default function DebtsPage() {
         </div>
       </div>
 
-      {error && (<div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{error}</div>)}
-
-      {canEdit && (
-        <form onSubmit={submit} className="card mb-6">
-          <p className="card-title">Record New Debt</p>
-          <p className="text-xs text-slate-500 -mt-2 mb-3">
-            If this person already has an unpaid debt (same phone, or same name), the amount is added to it.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <SidePanel open={canEdit && newOpen} onClose={() => setNewOpen(false)} title="Record new debt"
+        subtitle="If this person already has an unpaid debt (same phone, or same name), the amount is added to it.">
+        <form onSubmit={submit}>
+          {error && (<div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{error}</div>)}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label>Type</label>
               <select value={form.debt_type} onChange={(e) => setForm({ ...form, debt_type: e.target.value })}>
                 <option value="receivable">Receivable (owed to us)</option>
                 <option value="payable">Payable (we owe)</option>
               </select></div>
             <div><label>Party Name</label>
-              <input value={form.party_name} onChange={(e) => setForm({ ...form, party_name: e.target.value })} required /></div>
+              <input value={form.party_name} onChange={(e) => setForm({ ...form, party_name: e.target.value })} required autoFocus /></div>
             <div><label>Phone</label>
               <input value={form.party_phone} onChange={(e) => setForm({ ...form, party_phone: e.target.value })} /></div>
             <div><label>Amount</label>
@@ -355,7 +362,7 @@ export default function DebtsPage() {
             <div><label>Promised Payment Date</label>
               <input type="date" value={form.promised_date}
                 onChange={(e) => setForm({ ...form, promised_date: e.target.value })} /></div>
-            <div className="md:col-span-3"><label>Notes</label>
+            <div className="sm:col-span-2"><label>Notes</label>
               <textarea rows={2} value={form.notes}
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
                 placeholder="Any details about this debt…" /></div>
@@ -365,11 +372,12 @@ export default function DebtsPage() {
               canOverride override={form.override_credit_limit}
               onOverride={(v) => setForm({ ...form, override_credit_limit: v })} />
           </div>
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
+            <button type="button" className="btn btn-secondary" onClick={() => setNewOpen(false)}>Cancel</button>
             <button className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Add Debt'}</button>
           </div>
         </form>
-      )}
+      </SidePanel>
 
       <div className="card mb-4">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -397,17 +405,16 @@ export default function DebtsPage() {
         <table>
           <thead>
             <tr>
-              <th>Date</th><th>Type</th><th>Party</th><th>Phone</th>
+              <th>Date</th><th>Type</th><th>Party</th>
               <th className="text-right">Amount</th>
               <th className="text-right">Paid</th>
               <th className="text-right">Balance</th>
-              <th>Promised</th>
               <th>Status</th><th></th>
             </tr>
           </thead>
           <tbody>
             {pg.pageItems.length === 0 && (
-              <tr><td colSpan={10} className="text-center text-slate-400 py-8">No debts match your filters.</td></tr>
+              <tr><td colSpan={8} className="text-center text-slate-400 py-8">No debts match your filters.</td></tr>
             )}
             {pg.pageItems.map((d) => {
               const balance = parseFloat(d.balance || 0);
@@ -421,44 +428,49 @@ export default function DebtsPage() {
                         ? <Link href={`/customers/${d.customer}`} className="hover:underline">{d.party_name}</Link>
                         : d.party_name}
                     </div>
+                    {d.party_phone && <div className="text-xs text-slate-500">{d.party_phone}</div>}
                     {d.follow_ups?.length > 0 && (
                       <div className="text-xs text-slate-400" title={d.follow_ups[0].note}>
                         Last contact {d.follow_ups[0].contacted_on}
                       </div>
                     )}
                   </td>
-                  <td className="text-sm text-slate-600">{d.party_phone || '—'}</td>
-                  <td className="text-right">{money(d.amount)}</td>
-                  <td className="text-right">{money(d.amount_paid)}</td>
-                  <td className={`text-right font-semibold ${balance > 0 ? 'text-red-600' : 'text-slate-500'}`}>{money(balance)}</td>
-                  <td className="whitespace-nowrap text-sm">
-                    {d.promised_date || '—'}
-                    {promiseBadge(d.promise_status)}
+                  <td className="text-right whitespace-nowrap">{money(d.amount)}</td>
+                  <td className="text-right whitespace-nowrap">{money(d.amount_paid)}</td>
+                  <td className={`text-right font-semibold whitespace-nowrap ${balance > 0 ? 'text-red-600' : 'text-slate-500'}`}>{money(balance)}</td>
+                  <td className="whitespace-nowrap">
+                    <span className={badgeClass(d.status)}>{d.status}</span>
+                    {d.promised_date && d.status !== 'paid' && (
+                      <div className="text-xs text-slate-500 mt-1" title="Promised payment date">
+                        Promised {d.promised_date}{promiseBadge(d.promise_status)}
+                      </div>
+                    )}
                   </td>
-                  <td><span className={badgeClass(d.status)}>{d.status}</span></td>
-                  <td className="text-right whitespace-nowrap">
+                  <td className="text-right">
+                    <div className="inline-flex flex-wrap justify-end gap-1 max-w-[220px]">
                     {d.party_phone && d.status !== 'paid' && (
-                      <button className="btn btn-success btn-sm mr-1"
+                      <button className="btn btn-success btn-sm"
                         onClick={() => remindAndLog(d)}
-                        title="Send WhatsApp reminder">
-                        💬
+                        title="Send WhatsApp reminder" aria-label="Send WhatsApp reminder">
+                        <MessageCircle />
                       </button>
                     )}
-                    <button className="btn btn-secondary btn-sm mr-1" onClick={() => openHistory(d, 'notes')}
-                      title="Follow-up notes">
-                      📝 Notes{d.follow_ups?.length > 0 && ` (${d.follow_ups.length})`}
+                    <button className="btn btn-secondary btn-sm" onClick={() => openHistory(d, 'notes')}
+                      title="Follow-up notes" aria-label="Follow-up notes">
+                      <StickyNote />{d.follow_ups?.length > 0 && d.follow_ups.length}
                     </button>
-                    <button className="btn btn-secondary btn-sm mr-1" onClick={() => openHistory(d, 'money')}>
-                      History
+                    <button className="btn btn-secondary btn-sm" onClick={() => openHistory(d, 'money')}
+                      title="Credit & payment history" aria-label="History">
+                      <History />
                     </button>
                     {canPay && d.status !== 'paid' && (
-                      <button className="btn btn-primary btn-sm mr-1"
+                      <button className="btn btn-primary btn-sm"
                         onClick={() => setPaymentModal({ debt: d, amount: '', method: 'cash', notes: '', paid_on: todayISO() })}>
-                        Record Payment
+                        Record payment
                       </button>
                     )}
                     {canEdit && (
-                      <button className="btn btn-secondary btn-sm mr-1"
+                      <button className="btn btn-secondary btn-sm"
                         onClick={() => setEditModal({
                           id: d.id,
                           debt_type: d.debt_type,
@@ -468,13 +480,15 @@ export default function DebtsPage() {
                           reference: d.reference || '',
                           notes: d.notes || '',
                           promised_date: d.promised_date || '',
-                        })}>
-                        Edit
+                        })} title="Edit debt" aria-label="Edit debt">
+                        <Pencil />
                       </button>
                     )}
                     {canEdit && (
-                      <button className="btn btn-danger btn-sm" onClick={() => deleteDebt(d.id)}>Del</button>
+                      <button className="btn btn-secondary btn-sm text-red-600 hover:!bg-red-50 hover:!border-red-300" onClick={() => deleteDebt(d.id)}
+                        title="Delete debt" aria-label="Delete debt"><Trash2 /></button>
                     )}
+                    </div>
                   </td>
                 </tr>
               );
@@ -778,7 +792,7 @@ function DebtHistory({ debt, money, compact = false, canOpenPurchases = false })
                   </div>
                 )}
                 {!compact && r.sourceNotes && (
-                  <div className="text-xs text-slate-700 mt-0.5">📝 {r.sourceNotes}</div>
+                  <div className="text-xs text-slate-700 mt-0.5 flex items-start gap-1"><StickyNote className="w-3.5 h-3.5 mt-px shrink-0 text-slate-400" />{r.sourceNotes}</div>
                 )}
                 {!compact && r.sale && (
                   <Link href={`/sales?sale=${r.sale}`} className="text-xs text-blue-700 hover:underline">

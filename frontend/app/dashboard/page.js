@@ -8,6 +8,9 @@ import { useUser, can } from '@/lib/useUser';
 import PeriodPicker, { DEFAULT_PERIOD, periodQuery, periodRange } from '@/components/PeriodPicker';
 import CashFlow from '@/components/CashFlow';
 import {
+  Banknote, Briefcase, ChartColumn, CircleCheck, HandCoins, Package, ShoppingBag, TrendingUp, Truck,
+} from 'lucide-react';
+import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from 'recharts';
 
@@ -167,16 +170,16 @@ export default function Dashboard() {
         <div className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
           {/* KPI tiles */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-            <Kpi icon="🧾" tint="bg-amber-50" label="Debts paid" value={money(sel.debt_payments.total)}
+            <Kpi Icon={HandCoins} tint="bg-amber-50 text-amber-600" label="Debts paid" value={money(sel.debt_payments.total)}
               hint={`${sel.debt_payments.count} payment${sel.debt_payments.count !== 1 ? 's' : ''}${
                 sel.sales.total ? ` · ${Math.round((sel.debt_payments.total / sel.sales.total) * 100)}% of sales` : ''}`} />
-            <Kpi icon="📈" tint="bg-teal-50" label="Gross profit" value={money(sel.sales.profit)}
+            <Kpi Icon={TrendingUp} tint="bg-teal-50 text-teal-600" label="Gross profit" value={money(sel.sales.profit)}
               hint={margin === null ? 'No sales' : `${margin}% margin`} />
-            <Kpi icon="💼" tint={sel.net_profit >= 0 ? 'bg-emerald-50' : 'bg-red-50'}
+            <Kpi Icon={Briefcase} tint={sel.net_profit >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}
               label="Net profit" value={money(sel.net_profit)}
               valueClass={sel.net_profit < 0 ? 'text-red-600' : ''}
               hint="After expenses & returns" />
-            <Kpi icon="📦" tint="bg-blue-50" label="Stock value" value={money(data.stock_value)}
+            <Kpi Icon={Package} tint="bg-blue-50 text-blue-600" label="Stock value" value={money(data.stock_value)}
               hint={`${money(sel.purchases)} bought ${label}`} />
           </div>
 
@@ -293,7 +296,7 @@ export default function Dashboard() {
                   )}
                 </ul>
               ) : (
-                <p className="text-sm text-slate-500 py-6 text-center">✅ Everything is above its reorder level.</p>
+                <p className="text-sm text-slate-500 py-6 flex items-center justify-center gap-2"><CircleCheck className="w-4 h-4 text-emerald-600" /> Everything is above its reorder level.</p>
               )}
             </div>
 
@@ -301,12 +304,12 @@ export default function Dashboard() {
             <div className="card">
               <p className="card-title">Quick actions</p>
               <div className="grid grid-cols-2 gap-3">
-                <QuickLink href="/sales" icon="💰" label="Record sale" />
-                {can.viewSuppliers(user) && <QuickLink href="/purchases" icon="🛒" label="Add purchase" />}
-                {can.recordPayment(user) && <QuickLink href="/debts" icon="🧾" label="Debts" />}
-                <QuickLink href="/inventory" icon="📦" label="Stock" />
-                {can.viewExpenses(user) && <QuickLink href="/expenses" icon="💸" label="Expense" />}
-                {can.viewExpenses(user) && <QuickLink href="/reports" icon="📊" label="Reports" />}
+                <QuickLink href="/sales" Icon={ShoppingBag} label="Record sale" />
+                {can.viewSuppliers(user) && <QuickLink href="/purchases" Icon={Truck} label="Add purchase" />}
+                {can.recordPayment(user) && <QuickLink href="/debts" Icon={HandCoins} label="Debts" />}
+                <QuickLink href="/inventory" Icon={Package} label="Stock" />
+                {can.viewExpenses(user) && <QuickLink href="/expenses" Icon={Banknote} label="Expense" />}
+                {can.viewExpenses(user) && <QuickLink href="/reports" Icon={ChartColumn} label="Reports" />}
               </div>
             </div>
           </div>
@@ -316,13 +319,13 @@ export default function Dashboard() {
   );
 }
 
-function Kpi({ icon, tint, label, value, hint, valueClass = '' }) {
+function Kpi({ Icon, tint, label, value, hint, valueClass = '' }) {
   return (
     <div className="card flex items-start gap-3">
-      <div className={`w-10 h-10 shrink-0 rounded-xl ${tint} flex items-center justify-center text-lg`}>{icon}</div>
+      <div className={`w-10 h-10 shrink-0 rounded-xl ${tint} flex items-center justify-center`}><Icon className="w-5 h-5" /></div>
       <div className="min-w-0">
         <p className="stat-label">{label}</p>
-        <p className={`text-xl font-bold text-slate-900 mt-1 tabular-nums truncate ${valueClass}`}>{value}</p>
+        <p className={`text-lg 2xl:text-xl font-bold text-slate-900 mt-1 tabular-nums whitespace-nowrap ${valueClass}`}>{value}</p>
         {hint && <p className="text-xs text-slate-500 mt-0.5">{hint}</p>}
       </div>
     </div>
@@ -449,11 +452,11 @@ function Line({ label, value, muted, strong, danger }) {
   );
 }
 
-function QuickLink({ href, icon, label }) {
+function QuickLink({ href, Icon, label }) {
   return (
     <Link href={href}
-      className="flex flex-col items-center gap-1 px-3 py-3 rounded-xl border border-slate-200 hover:border-blue-300 hover:bg-blue-50 transition-colors group">
-      <span className="text-xl">{icon}</span>
+      className="flex flex-col items-center gap-1.5 px-3 py-3 rounded-xl border border-slate-200 hover:border-blue-300 hover:bg-blue-50 transition-colors group">
+      <Icon className="w-5 h-5 text-slate-500 group-hover:text-blue-600" />
       <span className="text-xs font-medium text-slate-700 group-hover:text-blue-700">{label}</span>
     </Link>
   );

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import api from '@/lib/api';
+import { ScrollText, Users } from 'lucide-react';
 
 const ROLES = ['admin', 'manager', 'cashier', 'storekeeper'];
 
@@ -94,8 +95,8 @@ export default function UsersPage() {
 
       <div className="mb-4 border-b border-slate-200">
         <div className="flex gap-1">
-          <TabBtn active={tab === 'users'} onClick={() => setTab('users')}>👥 Users</TabBtn>
-          <TabBtn active={tab === 'audit'} onClick={() => setTab('audit')}>📜 Audit Log</TabBtn>
+          <TabBtn active={tab === 'users'} onClick={() => setTab('users')}><Users className="w-4 h-4" /> Users</TabBtn>
+          <TabBtn active={tab === 'audit'} onClick={() => setTab('audit')}><ScrollText className="w-4 h-4" /> Audit Log</TabBtn>
         </div>
       </div>
 
@@ -181,7 +182,7 @@ function TabBtn({ active, onClick, children }) {
   return (
     <button
       onClick={onClick}
-      className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
+      className={`inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
         active
           ? 'border-blue-600 text-blue-700'
           : 'border-transparent text-slate-500 hover:text-slate-800'

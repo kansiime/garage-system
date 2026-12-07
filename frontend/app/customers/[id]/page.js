@@ -8,6 +8,7 @@ import { useUser, can } from '@/lib/useUser';
 import { formatMoney } from '@/lib/format';
 import { useToast } from '@/components/Toast';
 import { openWhatsApp, renderTemplate, DEFAULT_TEMPLATES } from '@/lib/whatsapp';
+import { Link2, MessageCircle, Pencil, Phone } from 'lucide-react';
 
 export default function CustomerDetailPage() {
   const params = useParams();
@@ -128,7 +129,7 @@ export default function CustomerDetailPage() {
           </button>
           <h1 className="text-2xl font-bold text-slate-900">{data.name}</h1>
           <p className="text-sm text-slate-500 mt-1">
-            {data.phone ? `📞 ${data.phone}` : 'No phone on file'}
+            {data.phone ? <span className="inline-flex items-center gap-1.5"><Phone className="w-3.5 h-3.5" />{data.phone}</span> : 'No phone on file'}
           </p>
           {data.notes && <p className="text-sm text-slate-600 mt-1 whitespace-pre-wrap">{data.notes}</p>}
         </div>
@@ -136,12 +137,12 @@ export default function CustomerDetailPage() {
         <div className="flex gap-2 flex-wrap">
           {data.phone && (
             <button onClick={sendWhatsApp} className="btn btn-success">
-              💬 WhatsApp
+              <MessageCircle /> WhatsApp
             </button>
           )}
           {data.phone && (
             <a href={`tel:${data.phone}`} className="btn btn-secondary">
-              📞 Call
+              <Phone /> Call
             </a>
           )}
           {can.editCustomers(user) && (
@@ -150,12 +151,12 @@ export default function CustomerDetailPage() {
                 name: data.name, phone: data.phone || '', notes: data.notes || '',
                 credit_limit: data.credit_limit ?? '',
               })}>
-              ✏️ Edit
+              <Pencil /> Edit
             </button>
           )}
           {can.editCustomers(user) && (
             <button className="btn btn-secondary" onClick={() => setMerging({ search: '', results: [] })}>
-              🔗 Merge duplicate
+              <Link2 /> Merge duplicate
             </button>
           )}
           <Link href={`/debts?search=${encodeURIComponent(data.phone || data.name)}`} className="btn btn-secondary">
@@ -305,8 +306,8 @@ export default function CustomerDetailPage() {
                             openWhatsApp(data.phone, msg);
                             toast.success(`Reminder sent to ${data.name}`);
                           }}
-                          title="Send WhatsApp reminder for this debt">
-                          💬
+                          title="Send WhatsApp reminder for this debt" aria-label="Send WhatsApp reminder">
+                          <MessageCircle />
                         </button>
                       )}
                     </td>
