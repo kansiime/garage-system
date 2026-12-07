@@ -5,6 +5,8 @@ import Pagination from '@/components/Pagination';
 import api from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { usePagination } from '@/lib/usePagination';
+import SidePanel from '@/components/SidePanel';
+import { Pencil, Plus, Tags, Trash2 } from 'lucide-react';
 
 export default function ExpensesPage() {
   const [expenses, setExpenses] = useState([]);
@@ -106,8 +108,8 @@ export default function ExpensesPage() {
           <p className="text-sm text-slate-500 mt-1">Rent, salaries, utilities, fuel and other operating costs.</p>
         </div>
         <div className="flex gap-2">
-          <button className="btn btn-secondary" onClick={() => setCatModal(true)}>Manage Categories</button>
-          <button className="btn btn-primary" onClick={openCreate}>+ Add Expense</button>
+          <button className="btn btn-secondary" onClick={() => setCatModal(true)}><Tags /> Categories</button>
+          <button className="btn btn-primary" onClick={openCreate}><Plus /> Add expense</button>
         </div>
       </div>
 
@@ -157,8 +159,10 @@ export default function ExpensesPage() {
                 <td className="text-xs text-slate-500">{e.reference || '—'}</td>
                 <td className="text-right font-semibold">{money(e.amount)}</td>
                 <td className="text-right whitespace-nowrap">
-                  <button className="btn btn-secondary btn-sm mr-1" onClick={() => openEdit(e)}>Edit</button>
-                  <button className="btn btn-danger btn-sm" onClick={() => deleteExpense(e.id)}>Del</button>
+                  <button className="btn btn-secondary btn-sm mr-1" onClick={() => openEdit(e)}
+                    title="Edit expense" aria-label="Edit expense"><Pencil /></button>
+                  <button className="btn btn-secondary btn-sm text-red-600 hover:!bg-red-50 hover:!border-red-300"
+                    onClick={() => deleteExpense(e.id)} title="Delete expense" aria-label="Delete expense"><Trash2 /></button>
                 </td>
               </tr>
             ))}
@@ -170,15 +174,15 @@ export default function ExpensesPage() {
         startIndex={pg.startIndex} endIndex={pg.endIndex}
         totalItems={expenses.length} label="expenses" />
 
-      {modal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
-            <h3 className="text-lg font-bold mb-4">{modal.mode === 'edit' ? 'Edit Expense' : 'Add Expense'}</h3>
-            {error && (<div className="mb-3 p-2 bg-red-50 border border-red-200 text-red-700 text-xs rounded">{error}</div>)}
+      <SidePanel open={!!modal} onClose={() => setModal(null)}
+        title={modal?.mode === 'edit' ? 'Edit expense' : 'Add expense'}
+        subtitle={modal?.mode === 'edit' ? modal.description : 'Rent, salaries, utilities, fuel…'}>
+        {modal && (
             <form onSubmit={saveExpense}>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="md:col-span-2"><label>Description</label>
-                  <input value={modal.description} required
+              {error && (<div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{error}</div>)}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="sm:col-span-2"><label>Description</label>
+                  <input value={modal.description} required autoFocus
                     onChange={(ev) => setModal({ ...modal, description: ev.target.value })} /></div>
                 <div><label>Amount</label>
                   <input type="number" step="0.01" min="0" value={modal.amount} required
@@ -199,22 +203,21 @@ export default function ExpensesPage() {
                     <option value="card">Card</option>
                     <option value="credit">Credit (unpaid)</option>
                   </select></div>
-                <div className="md:col-span-2"><label>Reference (optional)</label>
+                <div className="sm:col-span-2"><label>Reference (optional)</label>
                   <input value={modal.reference} onChange={(ev) => setModal({ ...modal, reference: ev.target.value })} /></div>
-                <div className="md:col-span-2"><label>Notes (optional)</label>
+                <div className="sm:col-span-2"><label>Notes (optional)</label>
                   <textarea rows={2} value={modal.notes}
                     onChange={(ev) => setModal({ ...modal, notes: ev.target.value })} /></div>
               </div>
               <div className="mt-5 flex justify-end gap-2">
                 <button type="button" className="btn btn-secondary" onClick={() => setModal(null)}>Cancel</button>
                 <button type="submit" className="btn btn-primary">
-                  {modal.mode === 'edit' ? 'Save Changes' : 'Add Expense'}
+                  {modal.mode === 'edit' ? 'Save changes' : 'Add expense'}
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+        )}
+      </SidePanel>
 
       {catModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">

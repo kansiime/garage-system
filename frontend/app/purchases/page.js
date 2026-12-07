@@ -7,6 +7,8 @@ import { formatMoney, localDate } from '@/lib/format';
 import { useUser, can } from '@/lib/useUser';
 import { useToast } from '@/components/Toast';
 import { PAYMENT_METHODS, methodLabel } from '@/lib/paymentMethods';
+import SidePanel from '@/components/SidePanel';
+import { Plus, X } from 'lucide-react';
 
 const EMPTY_ITEM = { product: '', quantity: 1, unit_cost: 0, subtotal: 0, from: 'unit' };
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -30,6 +32,7 @@ export default function PurchasesPage() {
   });
   const [items, setItems] = useState([{ ...EMPTY_ITEM }]);
   const [error, setError] = useState('');
+  const [newOpen, setNewOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState(null);
   const [payment, setPayment] = useState({ amount: '', method: 'cash', notes: '' });
@@ -128,6 +131,7 @@ export default function PurchasesPage() {
         })),
       });
       resetForm();
+      setNewOpen(false);
       load();
     } catch (err) {
       setError(apiError(err, 'Could not save purchase.'));
@@ -204,21 +208,26 @@ export default function PurchasesPage() {
 
   return (
     <ProtectedRoute>
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Purchases</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Record purchases from suppliers. Set status to <b>Received</b> to add stock automatically. Click a purchase to see its items, receive it or pay the supplier.
-        </p>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex-1 min-w-[16rem]">
+          <h1 className="text-2xl font-bold text-slate-900">Purchases</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Record purchases from suppliers. Set status to <b>Received</b> to add stock automatically. Click a purchase to see its items, receive it or pay the supplier.
+          </p>
+        </div>
+        <button type="button" className="btn btn-primary" onClick={() => { setError(''); setNewOpen(true); }}>
+          <Plus /> New purchase
+        </button>
       </div>
 
-      {error && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">
-          {error}
-        </div>
-      )}
-
-      <form onSubmit={submit} className="card mb-6">
-        <p className="card-title">New Purchase</p>
+      <SidePanel open={newOpen} onClose={() => setNewOpen(false)} title="New purchase" wide
+        subtitle="Set status to Received to add the items to stock.">
+      <form onSubmit={submit}>
+        {error && (
+          <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">
+            {error}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
           <div>
@@ -351,9 +360,9 @@ export default function PurchasesPage() {
                       type="button"
                       className="btn btn-danger btn-sm"
                       onClick={() => removeItem(i)}
-                      title="Remove"
+                      title="Remove" aria-label="Remove item"
                     >
-                      ✕
+                      <X />
                     </button>
                   )}
                 </div>
@@ -377,6 +386,7 @@ export default function PurchasesPage() {
           </div>
         </div>
       </form>
+      </SidePanel>
 
       <div className="card mb-4">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

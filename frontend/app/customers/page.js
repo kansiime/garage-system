@@ -7,6 +7,8 @@ import api, { apiError } from '@/lib/api';
 import { useToast } from '@/components/Toast';
 import { formatMoney } from '@/lib/format';
 import { usePagination } from '@/lib/usePagination';
+import SidePanel from '@/components/SidePanel';
+import { Plus } from 'lucide-react';
 
 export default function CustomersPage() {
   const toast = useToast();
@@ -46,11 +48,16 @@ export default function CustomersPage() {
 
   return (
     <ProtectedRoute>
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Customers</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Everyone you have sold to. Customers are added automatically from sales, or add one here. Click a name to see their full history.
-        </p>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex-1 min-w-[16rem]">
+          <h1 className="text-2xl font-bold text-slate-900">Customers</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Everyone you have sold to. Customers are added automatically from sales, or add one here. Click a name to see their full history.
+          </p>
+        </div>
+        <button className="btn btn-primary" onClick={() => setAdding({ name: '', phone: '', notes: '' })}>
+          <Plus /> New customer
+        </button>
       </div>
 
       {/* Summary tiles */}
@@ -69,8 +76,10 @@ export default function CustomersPage() {
         </div>
       </div>
 
-      {adding ? (
-        <form className="card mb-4" onSubmit={async (e) => {
+      <SidePanel open={!!adding} onClose={() => setAdding(null)} title="New customer"
+        subtitle="Customers are also added automatically when you record a sale.">
+      {adding && (
+        <form onSubmit={async (e) => {
           e.preventDefault();
           try {
             await api.post('/customers/', adding);
@@ -81,8 +90,7 @@ export default function CustomersPage() {
             toast.error(apiError(err, 'Could not add customer.'));
           }
         }}>
-          <p className="card-title">New Customer</p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3">
             <div><label>Name</label>
               <input value={adding.name} required autoFocus
                 onChange={(e) => setAdding({ ...adding, name: e.target.value })} /></div>
@@ -98,13 +106,8 @@ export default function CustomersPage() {
             <button className="btn btn-primary">Save Customer</button>
           </div>
         </form>
-      ) : (
-        <div className="mb-4 flex justify-end">
-          <button className="btn btn-primary" onClick={() => setAdding({ name: '', phone: '', notes: '' })}>
-            + New Customer
-          </button>
-        </div>
       )}
+      </SidePanel>
 
       {/* Filters */}
       <div className="card mb-4">

@@ -5,7 +5,7 @@ import api from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { useUser, can } from '@/lib/useUser';
 import SidePanel from '@/components/SidePanel';
-import { Building2, Plus, X } from 'lucide-react';
+import { Building2, PackagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
 
 function slugify(text) {
   return text
@@ -329,9 +329,14 @@ export default function InventoryPage() {
                   <td className="text-right">{formatMoney(p.selling_price, currency)}</td>
                   {canManage && (
                     <td className="text-right whitespace-nowrap">
-                      <button className="btn btn-success btn-sm mr-1" onClick={() => openStockModal(p, 'in')}>+ Stock</button>
-                      <button className="btn btn-secondary btn-sm mr-1" onClick={() => edit(p)}>Edit</button>
-                      <button className="btn btn-danger btn-sm" onClick={() => del(p.id)}>Del</button>
+                      <button className="btn btn-secondary btn-sm mr-1" onClick={() => openStockModal(p, 'in')}
+                        title="Add or remove stock">
+                        <PackagePlus className="text-emerald-600" /> Stock
+                      </button>
+                      <button className="btn btn-secondary btn-sm mr-1" onClick={() => edit(p)}
+                        title="Edit product" aria-label="Edit product"><Pencil /></button>
+                      <button className="btn btn-secondary btn-sm text-red-600 hover:!bg-red-50 hover:!border-red-300"
+                        onClick={() => del(p.id)} title="Delete product" aria-label="Delete product"><Trash2 /></button>
                     </td>
                   )}
                 </tr>
