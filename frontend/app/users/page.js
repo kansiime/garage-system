@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import api from '@/lib/api';
-import { ScrollText, Users } from 'lucide-react';
+import { Pencil, Plus, ScrollText, Trash2, Users } from 'lucide-react';
+import SidePanel from '@/components/SidePanel';
 
 const ROLES = ['admin', 'manager', 'cashier', 'storekeeper'];
 
@@ -14,6 +15,7 @@ export default function UsersPage() {
     phone: '', role: 'cashier', password: '',
   });
   const [editing, setEditing] = useState(null);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('users');   // 'users' | 'audit'
 
@@ -50,8 +52,7 @@ export default function UsersPage() {
       } else {
         await api.post('/auth/users/', form);
       }
-      setForm({ username: '', email: '', first_name: '', last_name: '', phone: '', role: 'cashier', password: '' });
-      setEditing(null);
+      closePanel();
       load();
     } catch (err) {
       const d = err.response?.data;
@@ -59,14 +60,24 @@ export default function UsersPage() {
     }
   };
 
+  const closePanel = () => {
+    setPanelOpen(false);
+    setEditing(null);
+    setError('');
+    setForm({ username: '', email: '', first_name: '', last_name: '', phone: '', role: 'cashier', password: '' });
+  };
+
+  const openNew = () => { closePanel(); setPanelOpen(true); };
+
   const edit = (u) => {
+    setError('');
     setEditing(u.id);
+    setPanelOpen(true);
     setForm({
       username: u.username, email: u.email || '',
       first_name: u.first_name || '', last_name: u.last_name || '',
       phone: u.phone || '', role: u.role, password: '',
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const toggleActive = async (u) => {
@@ -86,11 +97,14 @@ export default function UsersPage() {
 
   return (
     <ProtectedRoute>
-      <div className="mb-6 flex items-end justify-between flex-wrap gap-3">
-        <div>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex-1 min-w-[16rem]">
           <h1 className="text-2xl font-bold text-slate-900">User Management</h1>
           <p className="text-sm text-slate-500 mt-1">Create, edit, deactivate, and audit users</p>
         </div>
+        {tab === 'users' && (
+          <button className="btn btn-primary" onClick={openNew}><Plus /> New user</button>
+        )}
       </div>
 
       <div className="mb-4 border-b border-slate-200">
@@ -102,41 +116,6 @@ export default function UsersPage() {
 
       {tab === 'users' && (
         <>
-          {error && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{error}</div>
-          )}
-
-          <form onSubmit={submit} className="card mb-6">
-            <p className="card-title">{editing ? 'Edit User' : 'Create User'}</p>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div><label>Username</label><input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required /></div>
-              <div><label>Email</label><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
-              <div><label>Phone</label><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
-              <div><label>First Name</label><input value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} /></div>
-              <div><label>Last Name</label><input value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} /></div>
-              <div>
-                <label>Role</label>
-                <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                  {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-                </select>
-              </div>
-              <div className="md:col-span-3">
-                <label>{editing ? 'New Password (leave blank to keep current)' : 'Password'}</label>
-                <input type="password" value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  required={!editing} minLength={6} />
-              </div>
-            </div>
-            <div className="mt-4 flex justify-end gap-2">
-              {editing && (
-                <button type="button" className="btn btn-secondary" onClick={() => {
-                  setEditing(null);
-                  setForm({ username: '', email: '', first_name: '', last_name: '', phone: '', role: 'cashier', password: '' });
-                }}>Cancel</button>
-              )}
-              <button className="btn btn-primary">{editing ? 'Update' : 'Create'} User</button>
-            </div>
-          </form>
 
           <div className="table-scroll">
             <table>
@@ -159,11 +138,14 @@ export default function UsersPage() {
                       </span>
                     </td>
                     <td className="text-right whitespace-nowrap">
-                      <button className="btn btn-secondary btn-sm mr-1" onClick={() => edit(u)}>Edit</button>
-                      <button className="btn btn-secondary btn-sm mr-1" onClick={() => toggleActive(u)}>
-                        {u.is_active ? 'Deactivate' : 'Activate'}
-                      </button>
-                      <button className="btn btn-danger btn-sm" onClick={() => del(u)}>Del</button>
+                      <div className="inline-flex gap-1.5">
+                        <button className="btn btn-secondary btn-sm" onClick={() => edit(u)} title="Edit" aria-label={`Edit ${u.username}`}><Pencil /></button>
+                        <button className="btn btn-secondary btn-sm" onClick={() => toggleActive(u)}>
+                          {u.is_active ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button className="btn btn-secondary btn-sm text-red-600 hover:!bg-red-50 hover:!border-red-300"
+                          onClick={() => del(u)} title="Delete" aria-label={`Delete ${u.username}`}><Trash2 /></button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -172,6 +154,39 @@ export default function UsersPage() {
           </div>
         </>
       )}
+
+      <SidePanel open={panelOpen} onClose={closePanel}
+        title={editing ? 'Edit user' : 'New user'}
+        subtitle={editing ? form.username : 'Give them a role and a starting password'}>
+        <form onSubmit={submit} className="space-y-3">
+          {error && (
+            <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{error}</div>
+          )}
+          <div><label>Username</label><input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label>First Name</label><input value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} /></div>
+            <div><label>Last Name</label><input value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} /></div>
+          </div>
+          <div><label>Email</label><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
+          <div><label>Phone</label><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
+          <div>
+            <label>Role</label>
+            <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+              {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+            </select>
+          </div>
+          <div>
+            <label>{editing ? 'New Password (leave blank to keep current)' : 'Password'}</label>
+            <input type="password" value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+              required={!editing} minLength={6} />
+          </div>
+          <div className="pt-2 flex justify-end gap-2">
+            <button type="button" className="btn btn-secondary" onClick={closePanel}>Cancel</button>
+            <button className="btn btn-primary">{editing ? 'Save changes' : 'Create user'}</button>
+          </div>
+        </form>
+      </SidePanel>
 
       {tab === 'audit' && <AuditLog />}
     </ProtectedRoute>

@@ -11,6 +11,10 @@ import {
 } from 'recharts';
 
 // Same validated pair as the dashboard: blue = sales, amber = debts paid
+// Axis labels: 240000000 → 240M, so long numbers aren't cut off
+const compactFmt = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+const compact = (v) => compactFmt.format(v);
+
 const SALES_COLOR = '#2563eb';
 const DEBTS_COLOR = '#d97706';
 const COLORS = ['#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#84cc16', '#ec4899'];
@@ -165,7 +169,7 @@ export default function ReportsPage() {
                   <LineChart data={data.sales_trend}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                     <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-                    <YAxis tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} tickFormatter={compact} width={48} />
                     <Tooltip formatter={(v) => money(v)} />
                     <Line type="monotone" dataKey="total" stroke="#2563eb" strokeWidth={2} dot={{ r: 3 }} />
                   </LineChart>
@@ -186,7 +190,7 @@ export default function ReportsPage() {
                   <ResponsiveContainer>
                     <BarChart data={data.top_products} layout="vertical" margin={{ left: 10, right: 20 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                      <XAxis type="number" tick={{ fontSize: 11 }} />
+                      <XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={compact} />
                       <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={120} />
                       <Tooltip formatter={(v) => money(v)} />
                       <Bar dataKey="revenue" fill="#2563eb" />
@@ -255,7 +259,7 @@ export default function ReportsPage() {
                     <BarChart data={data.returns_by_type}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                       <XAxis dataKey="type" tick={{ fontSize: 11 }} />
-                      <YAxis tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} tickFormatter={compact} width={48} />
                       <Tooltip formatter={(v) => money(v)} />
                       <Bar dataKey="total" fill="#f59e0b" />
                     </BarChart>
@@ -296,7 +300,7 @@ export default function ReportsPage() {
                 <ResponsiveContainer>
                   <BarChart data={data.expenses_by_category} layout="vertical" margin={{ left: 10, right: 20 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis type="number" tick={{ fontSize: 11 }} />
+                    <XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={compact} />
                     <YAxis type="category" dataKey="category" tick={{ fontSize: 11 }} width={140} />
                     <Tooltip formatter={(v) => money(v)} />
                     <Bar dataKey="total" fill="#ef4444" />
@@ -315,7 +319,7 @@ export default function ReportsPage() {
                   <BarChart data={data.stock_by_category}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                     <XAxis dataKey="category" tick={{ fontSize: 11 }} />
-                    <YAxis tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} tickFormatter={compact} width={48} />
                     <Tooltip formatter={(v) => money(v)} />
                     <Bar dataKey="value" fill="#10b981" />
                   </BarChart>
@@ -424,7 +428,7 @@ function DailyMoneyIn({ days, money }) {
               <CartesianGrid vertical={false} stroke="#f1f5f9" />
               <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false}
                 minTickGap={12} />
-              <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} width={60} />
+              <YAxis tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} width={48} tickFormatter={compact} />
               <Tooltip formatter={(v) => money(v)} cursor={{ fill: '#f8fafc' }} />
               <Bar dataKey="sales" name="Sales" fill={SALES_COLOR} radius={[4, 4, 0, 0]} maxBarSize={24}
                 isAnimationActive={false} />
@@ -460,8 +464,8 @@ function DailyMoneyIn({ days, money }) {
               </tr>
             ))}
           </tbody>
-          <tfoot>
-            <tr className="font-bold border-t border-slate-200">
+          <tfoot className="sticky bottom-0 bg-slate-50 shadow-[0_-1px_0_#e2e8f0]">
+            <tr className="font-bold">
               <td>Total</td>
               <td className="text-right tabular-nums">{money(totals.sales)}</td>
               <td className="text-right tabular-nums">{money(totals.paid)}</td>
