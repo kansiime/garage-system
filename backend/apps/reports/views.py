@@ -1,7 +1,7 @@
 from decimal import Decimal
 from datetime import timedelta, datetime
 
-from django.db.models import Count, DecimalField, F, Max, Sum
+from django.db.models import Case, Count, DecimalField, F, Max, Sum, When
 from django.db.models.functions import TruncDate
 from django.http import HttpResponse
 from django.utils import timezone
@@ -17,6 +17,7 @@ from apps.inventory.models import Product
 from apps.expenses.models import Expense
 from apps.returns.models import Return, ReturnItem
 from apps.accounts.models import GarageSettings
+from apps.customers.models import CustomerDeposit
 
 from .pdf_generator import generate_report_pdf
 from .excel_generator import generate_report_excel
@@ -111,6 +112,13 @@ def _debt_payments_received(start, end):
     )
 
 
+def _deposit_moves(start, end, kind):
+    """Deposits taken ('deposit') or refunded ('refund') in the range. Money
+    used from a deposit in a sale moves no cash, so it is never counted here."""
+    return _filter_by_local_date(CustomerDeposit.objects.filter(kind=kind), start, end,
+                                 field='received_at')
+
+
 def _collection_split(sales_qs):
     """How much of the sales (and their profit) has actually been paid.
 
@@ -147,7 +155,7 @@ def _daily_money_in(start, end):
     tz = timezone.get_current_timezone()
     daily = {start + timedelta(days=n): {'sales': Decimal('0'), 'paid_at_sale': Decimal('0'),
                                          'debt_payments': Decimal('0'), 'debt_payments_count': 0,
-                                         'expenses': Decimal('0')}
+                                         'expenses': Decimal('0'), 'deposits': Decimal('0')}
              for n in range((end - start).days + 1)}
     sales = _filter_by_local_date(Sale.objects.all(), start, end)
     for sale in sales.only('created_at', 'total_amount', 'paid_at_sale'):
@@ -160,13 +168,17 @@ def _daily_money_in(start, end):
         day = daily[timezone.localtime(pay.paid_at, tz).date()]
         day['debt_payments'] += pay.amount
         day['debt_payments_count'] += 1
+    for kind, sign in (('deposit', 1), ('refund', -1)):
+        for d in _deposit_moves(start, end, kind).only('received_at', 'amount'):
+            daily[timezone.localtime(d.received_at, tz).date()]['deposits'] += sign * d.amount
     return [
         {'date': d.strftime('%Y-%m-%d'), 'sales': float(v['sales']),
          'paid_at_sale': float(v['paid_at_sale']),
          'debt_payments': float(v['debt_payments']),
          'debt_payments_count': v['debt_payments_count'],
          'expenses': float(v['expenses']),
-         'net_cash': float(v['paid_at_sale'] + v['debt_payments'] - v['expenses'])}
+         'deposits': float(v['deposits']),
+         'net_cash': float(v['paid_at_sale'] + v['debt_payments'] + v['deposits'] - v['expenses'])}
         for d, v in daily.items()
     ]
 
@@ -211,13 +223,28 @@ def _cash_flow(start, end):
         .aggregate(t=Sum('paid_at_sale'))['t'] or Decimal('0')
     debts_paid = _debt_payments_received(start, end).aggregate(t=Sum('amount'))['t'] or Decimal('0')
     expenses = _expenses_paid(start, end).aggregate(t=Sum('amount'))['t'] or Decimal('0')
+    taken = _deposit_moves(start, end, 'deposit').aggregate(t=Sum('amount'))['t'] or Decimal('0')
+    refunded = _deposit_moves(start, end, 'refund').aggregate(t=Sum('amount'))['t'] or Decimal('0')
+    deposits = taken - refunded
     return {
         'paid_at_sale': float(sales_paid),
         'debts_paid': float(debts_paid),
-        'money_in': float(sales_paid + debts_paid),
+        # Deposits taken minus deposits refunded
+        'deposits': float(deposits),
+        'deposits_taken': float(taken),
+        'deposits_refunded': float(refunded),
+        'money_in': float(sales_paid + debts_paid + taken),
         'expenses_paid': float(expenses),
-        'net_cash': float(sales_paid + debts_paid - expenses),
+        'net_cash': float(sales_paid + debts_paid + deposits - expenses),
     }
+
+
+def _deposits_held():
+    """Deposit money the shop holds now, and for how many customers."""
+    signed = Case(When(kind='deposit', then=F('amount')), default=-F('amount'),
+                  output_field=DecimalField(max_digits=14, decimal_places=2))
+    rows = CustomerDeposit.objects.values('customer').annotate(held=Sum(signed)).filter(held__gt=0)
+    return {'total': sum((r['held'] for r in rows), Decimal('0')), 'customers': len(rows)}
 
 
 def _active_purchases():
@@ -273,6 +300,7 @@ def dashboard_summary(request):
     ))['t'] or Decimal('0')
     low_qs = Product.objects.filter(quantity__lte=F('reorder_level'))
     shop = GarageSettings.load()
+    held = _deposits_held()
 
     return Response({
         'selected': selected,
@@ -280,6 +308,8 @@ def dashboard_summary(request):
         'receivables_count': receivables['n'],
         'payables': float(payables['t'] or Decimal('0')),
         'payables_count': payables['n'],
+        'deposits_held': float(held['total']),
+        'deposits_held_count': held['customers'],
         'stock_value': float(stock_value),
         'low_stock': low_qs.count(),
         'low_stock_items': list(low_qs.values('id', 'name', 'sku', 'quantity', 'reorder_level')[:10]),
@@ -671,8 +701,9 @@ def profit_report(request):
 def money_in_report(request):
     start, end = _range_from_params(request)
     days = _daily_money_in(start, end)
-    headers = ['Date', 'Sales', 'Paid at Sale', 'Debts Paid', 'Expenses Paid', 'Net Cash']
-    rows = [[d['date'], d['sales'], d['paid_at_sale'], d['debt_payments'], d['expenses'], d['net_cash']]
+    headers = ['Date', 'Sales', 'Paid at Sale', 'Debts Paid', 'Deposits', 'Expenses Paid', 'Net Cash']
+    rows = [[d['date'], d['sales'], d['paid_at_sale'], d['debt_payments'], d['deposits'],
+             d['expenses'], d['net_cash']]
             for d in reversed(days)]
     total = lambda k: sum(d[k] for d in days)
     summary = {**_shop_meta(),
@@ -680,8 +711,9 @@ def money_in_report(request):
                'Paid at Sale': total('paid_at_sale'),
                'Debts Paid': total('debt_payments'),
                'Debt Payments': total('debt_payments_count'),
+               'Deposits (taken - refunded)': total('deposits'),
                'Expenses Paid': total('expenses'),
-               'Net Cash (paid at sale + debts paid - expenses)': total('net_cash')}
+               'Net Cash (paid at sale + debts paid + deposits - expenses)': total('net_cash')}
     return _respond(request, f"Daily Cash ({start} to {end})",
                     headers, rows, summary)
 

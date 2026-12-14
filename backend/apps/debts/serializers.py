@@ -104,6 +104,8 @@ class RecordPaymentSerializer(serializers.Serializer):
     # Day the money was received; leave out for today. Earlier days are for
     # admins and managers only (checked in the view, which knows the debt).
     paid_on = serializers.DateField(required=False, allow_null=True)
+    # Paying more than is owed: keep the extra as the customer's deposit
+    extra_to_deposit = serializers.BooleanField(required=False, default=False)
 
     def validate_paid_on(self, value):
         if value and value > timezone.localdate():

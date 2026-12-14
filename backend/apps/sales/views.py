@@ -142,6 +142,8 @@ class SaleViewSet(viewsets.ModelViewSet):
             ['Paid', f"{sale.amount_paid:,.0f}"],
             ['Balance', f"{sale.balance:,.0f}"],
         ]
+        if sale.deposit_used:
+            totals.insert(1, ['From deposit', f"{sale.deposit_used:,.0f}"])
         charge = sale.debt_charges.select_related('debt').first()
         if charge and charge.debt.balance > sale.balance:
             totals.append(['Total owed (all)', f"{charge.debt.balance:,.0f}"])

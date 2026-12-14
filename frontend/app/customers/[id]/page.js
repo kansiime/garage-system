@@ -8,7 +8,14 @@ import { useUser, can } from '@/lib/useUser';
 import { formatMoney } from '@/lib/format';
 import { useToast } from '@/components/Toast';
 import { openWhatsApp, renderTemplate, DEFAULT_TEMPLATES } from '@/lib/whatsapp';
-import { Link2, MessageCircle, Pencil, Phone } from 'lucide-react';
+import { Link2, MessageCircle, Pencil, Phone, Wallet } from 'lucide-react';
+import SidePanel from '@/components/SidePanel';
+
+const todayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const KIND_BADGE = { deposit: 'badge badge-green', used: 'badge badge-blue', refund: 'badge badge-amber' };
 
 export default function CustomerDetailPage() {
   const params = useParams();
@@ -23,6 +30,9 @@ export default function CustomerDetailPage() {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
   const [merging, setMerging] = useState(null);
+  // Take or refund a deposit: { mode: 'take' | 'refund', amount, method, note, paid_on }
+  const [deposit, setDeposit] = useState(null);
+  const [savingDeposit, setSavingDeposit] = useState(false);
 
   const load = () => Promise.all([
     api.get(`/customers/${id}/`),
@@ -101,6 +111,35 @@ export default function CustomerDetailPage() {
     }
   };
 
+  const held = data.deposit_balance || 0;
+  const openDeposit = (mode) => setDeposit({ mode, amount: '', method: mode === 'take' ? 'cash' : 'cash', note: '', paid_on: todayISO() });
+  const depositAmount = parseFloat(deposit?.amount) || 0;
+
+  const saveDeposit = async (e) => {
+    e.preventDefault();
+    setSavingDeposit(true);
+    try {
+      const body = { amount: deposit.amount, method: deposit.method, note: deposit.note };
+      if (deposit.mode === 'take' && deposit.paid_on && deposit.paid_on !== todayISO()) body.paid_on = deposit.paid_on;
+      const url = deposit.mode === 'take' ? 'deposits' : 'refund_deposit';
+      await api.post(`/customers/${id}/${url}/`, body);
+      toast.success(deposit.mode === 'take'
+        ? `Deposit of ${money(depositAmount)} saved for ${data.name}`
+        : `Refunded ${money(depositAmount)} to ${data.name}`);
+      if (deposit.mode === 'take' && deposit.receipt && data.phone) {
+        openWhatsApp(data.phone, `Hello ${data.name}, ${settings.name || 'we'} received your deposit of `
+          + `${money(depositAmount)}${deposit.note ? ` (${deposit.note})` : ''}. `
+          + `We now hold ${money(held + depositAmount)} for you, to take as parts or services. Thank you!`);
+      }
+      setDeposit(null);
+      load();
+    } catch (err) {
+      toast.error(apiError(err, 'Could not save.'));
+    } finally {
+      setSavingDeposit(false);
+    }
+  };
+
   const sendWhatsApp = () => {
     if (!data.phone) {
       toast.warning('This customer has no phone number on file.');
@@ -144,6 +183,11 @@ export default function CustomerDetailPage() {
             <a href={`tel:${data.phone}`} className="btn btn-secondary">
               <Phone /> Call
             </a>
+          )}
+          {can.takeDeposits(user) && (
+            <button className="btn btn-secondary text-emerald-700 !border-emerald-300" onClick={() => openDeposit('take')}>
+              <Wallet /> Take deposit
+            </button>
           )}
           {can.editCustomers(user) && (
             <button className="btn btn-secondary"
@@ -230,11 +274,81 @@ export default function CustomerDetailPage() {
         </div>
       )}
 
+      <SidePanel open={!!deposit} onClose={() => setDeposit(null)}
+        title={deposit?.mode === 'refund' ? 'Refund deposit' : 'Take a deposit'}
+        subtitle={`${data.name}${held > 0 ? ` · holding ${money(held)}` : ''}`}>
+        {deposit && (
+          <form onSubmit={saveDeposit} className="space-y-3">
+            <div><label>{deposit.mode === 'refund' ? 'Amount to give back' : 'Amount received'}</label>
+              <input type="number" min="1" step="any" required autoFocus value={deposit.amount}
+                max={deposit.mode === 'refund' ? held : undefined}
+                placeholder={deposit.mode === 'refund' ? `Up to ${money(held)}` : ''}
+                onChange={(e) => setDeposit({ ...deposit, amount: e.target.value })} />
+              {deposit.mode === 'refund' && (
+                <button type="button" className="text-sm text-blue-700 hover:underline mt-1"
+                  onClick={() => setDeposit({ ...deposit, amount: String(held) })}>
+                  Refund all ({money(held)})
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><label>{deposit.mode === 'refund' ? 'Paid back by' : 'Paid by'}</label>
+                <select value={deposit.method} onChange={(e) => setDeposit({ ...deposit, method: e.target.value })}>
+                  <option value="cash">Cash</option>
+                  <option value="mobile">Mobile Money</option>
+                  <option value="bank">Bank</option>
+                  <option value="card">Card</option>
+                </select></div>
+              {deposit.mode === 'take' && (
+                <div><label>Date received</label>
+                  <input type="date" value={deposit.paid_on} max={todayISO()} disabled={!can.editDebts(user)}
+                    onChange={(e) => setDeposit({ ...deposit, paid_on: e.target.value || todayISO() })} /></div>
+              )}
+            </div>
+            <div><label>{deposit.mode === 'refund' ? 'Reason (optional)' : "What it's for (optional)"}</label>
+              <textarea rows={2} value={deposit.note}
+                placeholder={deposit.mode === 'refund' ? 'e.g. Parts no longer needed' : 'e.g. Engine overhaul parts, collecting Thursday'}
+                onChange={(e) => setDeposit({ ...deposit, note: e.target.value })} /></div>
+            {deposit.mode === 'take' ? (
+              <div className="rounded-lg border p-3 text-sm bg-emerald-50 border-emerald-200 text-emerald-800">
+                <p className="font-semibold">After saving, {data.name}&apos;s deposit will be {money(held + depositAmount)}</p>
+                <p className="mt-1 text-emerald-700">
+                  Counted as money in {deposit.paid_on !== todayISO() ? `on ${deposit.paid_on}` : 'today'} (Cash-up and Net cash).
+                  It isn&apos;t a sale yet: the sale and its profit are recorded when the goods are collected.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-lg border p-3 text-sm bg-amber-50 border-amber-200 text-amber-900">
+                <p className="font-semibold">{money(Math.max(held - depositAmount, 0))} will still be held after this</p>
+                <p className="mt-1 text-amber-800">Counted as money out today in Cash-up and Net cash.</p>
+              </div>
+            )}
+            {deposit.mode === 'take' && data.phone && (
+              <label className="!normal-case !tracking-normal !text-sm !font-normal !text-slate-700 flex items-center gap-2">
+                <input type="checkbox" className="!w-auto !min-h-0" checked={!!deposit.receipt}
+                  onChange={(e) => setDeposit({ ...deposit, receipt: e.target.checked })} />
+                Send {data.name} a WhatsApp receipt
+              </label>
+            )}
+            <div className="pt-2 flex justify-end gap-2">
+              <button type="button" className="btn btn-secondary" onClick={() => setDeposit(null)}>Cancel</button>
+              <button className="btn btn-primary" disabled={savingDeposit}>
+                {savingDeposit ? 'Saving…' : deposit.mode === 'refund' ? 'Refund' : 'Save deposit'}
+              </button>
+            </div>
+          </form>
+        )}
+      </SidePanel>
+
       {/* KPI cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4 mb-6">
+      <div className={`grid grid-cols-2 md:grid-cols-3 ${data.deposits?.length ? '' : 'xl:grid-cols-5'} gap-3 sm:gap-4 mb-6`}>
         <Kpi label="Total Sales" value={s.sale_count} hint="Transactions" />
         <Kpi label="Lifetime Spent" value={money(s.total_spent)} accent="green" hint="Sum of all sales" />
         <Kpi label="Outstanding" value={money(s.outstanding)} accent={s.outstanding > 0 ? 'red' : ''} hint="Current balance owed" />
+        {data.deposits?.length > 0 && (
+          <Kpi label="Deposit held" value={money(held)} accent="green" highlight={held > 0}
+            hint={held > 0 ? 'Paid in advance · to collect as goods' : 'Nothing held now'} />
+        )}
         <Kpi label="Paid on Debts" value={money(s.total_paid_on_debts)} accent="amber" hint="Total debt payments" />
         <Kpi label="Credit Limit"
           value={data.credit_limit === null ? 'No limit' : money(data.credit_limit)}
@@ -243,6 +357,57 @@ export default function CustomerDetailPage() {
             : s.outstanding > data.credit_limit ? `Over by ${money(s.outstanding - data.credit_limit)}`
               : `${money(data.credit_limit - s.outstanding)} left`} />
       </div>
+
+      {data.deposits?.length > 0 && (
+        <div className={`card mb-6 ${held > 0 ? '!border-emerald-200' : ''}`}>
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+            <div>
+              <p className="card-title mb-1">
+                Deposit · <span className={held > 0 ? 'text-emerald-700' : ''}>{money(held)} held</span>
+              </p>
+              <p className="text-sm text-slate-500">
+                Money {data.name} paid before taking anything. It comes off a sale when they collect goods, or can be refunded.
+              </p>
+            </div>
+            {held > 0 && (
+              <div className="flex gap-2">
+                <Link href={`/sales?customer=${data.id}`} className="btn btn-primary btn-sm">Use in a sale</Link>
+                {can.refundDeposits(user) && (
+                  <button className="btn btn-secondary btn-sm" onClick={() => openDeposit('refund')}>Refund</button>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="table-scroll stack">
+            <table>
+              <thead>
+                <tr><th>Date</th><th>What</th><th className="text-right">Amount</th><th>Paid by</th>
+                  <th>Note</th><th>By</th><th className="text-right">Held after</th></tr>
+              </thead>
+              <tbody>
+                {data.deposits.map((d) => (
+                  <tr key={d.id}>
+                    <td className="whitespace-nowrap">
+                      {d.date}
+                      {d.entered && <div className="text-xs text-slate-400">entered {d.entered}</div>}
+                    </td>
+                    <td><span className={KIND_BADGE[d.kind]}>
+                      {d.kind === 'used' ? `Used · ${d.sale_reference}` : d.kind_display}
+                    </span></td>
+                    <td className={`text-right font-semibold whitespace-nowrap ${d.kind === 'deposit' ? 'text-emerald-700' : ''}`}>
+                      {d.kind === 'deposit' ? '+' : '−'} {money(d.amount)}
+                    </td>
+                    <td>{d.method_display || '—'}</td>
+                    <td className="text-sm text-slate-600">{d.kind === 'used' ? '—' : (d.note || '—')}</td>
+                    <td className="text-sm">{d.by || '—'}</td>
+                    <td className="text-right whitespace-nowrap">{money(d.held_after)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Debts */}
       <div className="card mb-6">
@@ -417,9 +582,9 @@ export default function CustomerDetailPage() {
   );
 }
 
-function Kpi({ label, value, accent = '', hint }) {
+function Kpi({ label, value, accent = '', hint, highlight = false }) {
   return (
-    <div className={`stat-card ${accent}`}>
+    <div className={`stat-card ${accent} ${highlight ? '!bg-emerald-50 !border-emerald-200' : ''}`}>
       <p className="stat-label">{label}</p>
       <p className="stat-value !text-lg sm:!text-xl 2xl:!text-2xl whitespace-nowrap">{value}</p>
       {hint && <p className="text-xs text-slate-400 mt-1">{hint}</p>}

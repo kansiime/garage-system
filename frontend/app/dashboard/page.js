@@ -200,6 +200,10 @@ export default function Dashboard() {
                   value={money(data.receivables)} count={data.receivables_count} />
                 <OwedCard href="/debts" tone="red" label="You owe suppliers"
                   value={money(data.payables)} count={data.payables_count} />
+                {data.deposits_held > 0 && (
+                  <OwedCard href="/customers" tone="green" label="Deposits you hold"
+                    value={money(data.deposits_held)} count={data.deposits_held_count} unit="customer" />
+                )}
                 <div className="mt-auto pt-3 border-t border-slate-100">
                   <Line label="Stock value" value={money(data.stock_value)} />
                 </div>
@@ -289,6 +293,10 @@ export default function Dashboard() {
                 value={money(data.receivables)} count={data.receivables_count} />
               <OwedCard href="/debts" tone="red" label="You owe suppliers"
                 value={money(data.payables)} count={data.payables_count} />
+              {data.deposits_held > 0 && (
+                <OwedCard href="/customers" tone="green" label="Deposits you hold"
+                  value={money(data.deposits_held)} count={data.deposits_held_count} unit="customer" />
+              )}
               <div className="mt-auto pt-3 border-t border-slate-100">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">{Label}</p>
                 <Line label="Gross profit" value={money(sel.sales.profit)} />
@@ -537,8 +545,9 @@ function ChartTooltip({ active, payload, label, money }) {
   );
 }
 
-function OwedCard({ href, tone, label, value, count }) {
+function OwedCard({ href, tone, label, value, count, unit = 'open debt' }) {
   const tones = {
+    green: 'bg-emerald-50 border-emerald-200 hover:border-emerald-300',
     amber: 'bg-amber-50 border-amber-200 hover:border-amber-300',
     red: 'bg-red-50 border-red-200 hover:border-red-300',
   };
@@ -546,7 +555,7 @@ function OwedCard({ href, tone, label, value, count }) {
     <Link href={href} className={`block rounded-xl border p-4 transition-colors ${tones[tone]}`}>
       <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{label}</p>
       <p className="text-xl font-bold text-slate-900 mt-1 tabular-nums">{value}</p>
-      <p className="text-xs text-slate-500 mt-0.5">{count} open debt{count !== 1 && 's'} →</p>
+      <p className="text-xs text-slate-500 mt-0.5">{count} {unit}{count !== 1 && 's'} →</p>
     </Link>
   );
 }

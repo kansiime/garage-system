@@ -2,6 +2,9 @@ import re
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
+
+from apps.accounts.choices import PAYMENT_METHODS
 
 
 def name_key(name):
@@ -52,3 +55,48 @@ def amount_owed(customer):
     from decimal import Decimal
     return customer.debts.filter(debt_type='receivable').exclude(status='paid').aggregate(
         t=Sum(F('amount') - F('amount_paid')))['t'] or Decimal('0')
+
+
+class CustomerDeposit(models.Model):
+    """
+    Money a customer paid before taking anything (a deposit), and what became
+    of it: used towards a sale, or refunded. Each row is one movement; what the
+    shop still holds is deposits minus uses minus refunds.
+    """
+    KINDS = [
+        ('deposit', 'Deposit'),
+        ('used', 'Used in a sale'),
+        ('refund', 'Refunded'),
+    ]
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name='deposits')
+    kind = models.CharField(max_length=10, choices=KINDS)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)   # always positive
+    # How the money came in or went out; blank when used in a sale
+    method = models.CharField(max_length=20, choices=PAYMENT_METHODS, blank=True)
+    note = models.TextField(blank=True)
+    sale = models.ForeignKey('sales.Sale', on_delete=models.PROTECT, null=True, blank=True,
+                             related_name='deposit_uses')
+    # When the money moved (may be an earlier day than when it was entered)
+    received_at = models.DateTimeField(default=timezone.now, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        ordering = ['-received_at', '-id']
+
+    @property
+    def signed_amount(self):
+        return self.amount if self.kind == 'deposit' else -self.amount
+
+    @property
+    def backdated(self):
+        return timezone.localtime(self.received_at).date() < timezone.localtime(self.created_at).date()
+
+
+def deposit_balance(customer):
+    """What the shop still holds of this customer's deposits."""
+    from django.db.models import Sum
+    from decimal import Decimal
+    rows = dict(customer.deposits.values_list('kind').annotate(t=Sum('amount')).values_list('kind', 't'))
+    return (rows.get('deposit') or Decimal('0')) - (rows.get('used') or Decimal('0')) \
+        - (rows.get('refund') or Decimal('0'))

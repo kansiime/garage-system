@@ -123,16 +123,32 @@ class DebtViewSet(viewsets.ModelViewSet):
         amount = serializer.validated_data['amount']
         paid_on = serializer.validated_data.get('paid_on')
         paid_at = self._paid_at(request, debt, paid_on)
-        debt, _ = services.record_payment(
-            debt.id, amount, user=request.user,
-            method=serializer.validated_data['method'],
-            notes=serializer.validated_data.get('notes', ''),
-            paid_at=paid_at,
-        )
+        method = serializer.validated_data['method']
+        extra = amount - debt.balance
+        if extra > 0 and serializer.validated_data['extra_to_deposit']:
+            # More than is owed: clear the debt, the rest becomes a deposit
+            if debt.debt_type != 'receivable' or debt.customer_id is None:
+                raise ValidationError({'amount': 'Only a customer can keep extra money as a deposit.'})
+            amount = debt.balance
+        else:
+            extra = 0
+        with transaction.atomic():
+            debt, _ = services.record_payment(
+                debt.id, amount, user=request.user, method=method,
+                notes=serializer.validated_data.get('notes', ''),
+                paid_at=paid_at,
+            )
+            if extra:
+                from apps.customers.services import add_deposit
+                add_deposit(debt.customer, extra, method=method, user=request.user, received_at=paid_at,
+                            note=f'Extra paid with debt payment{f" ({debt.reference})" if debt.reference else ""}')
         log(request, 'payment', 'Debt', debt.id,
             f'Payment {amount} for {debt.party_name}'
-            + (f' (received {paid_on})' if paid_at else ''))
-        return Response(DebtSerializer(debt).data)
+            + (f' (received {paid_on})' if paid_at else '')
+            + (f'; {extra} kept as deposit' if extra else ''))
+        body = DebtSerializer(debt).data
+        body['deposit_added'] = float(extra)
+        return Response(body)
 
     @action(detail=True, methods=['post'])
     def add_follow_up(self, request, pk=None):

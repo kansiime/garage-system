@@ -137,8 +137,13 @@ export default function DebtsPage() {
   const recordPayment = async (e) => {
     e.preventDefault();
     try {
+      const owedNow = parseFloat(paymentModal.debt.balance);
+      const typed = parseFloat(paymentModal.amount);
+      const canKeep = paymentModal.debt.debt_type === 'receivable' && !!paymentModal.debt.customer;
+      const keepExtra = typed > owedNow && (paymentModal.extra || (canKeep ? 'deposit' : 'change')) === 'deposit';
       const res = await api.post(`/debts/${paymentModal.debt.id}/record_payment/`, {
-        amount: parseFloat(paymentModal.amount),
+        amount: keepExtra ? typed : Math.min(typed, owedNow),
+        ...(keepExtra ? { extra_to_deposit: true } : {}),
         method: paymentModal.method,
         notes: paymentModal.notes,
         ...(paymentModal.paid_on && paymentModal.paid_on !== todayISO() ? { paid_on: paymentModal.paid_on } : {}),
@@ -146,9 +151,15 @@ export default function DebtsPage() {
       const left = parseFloat(res.data.balance);
       const dated = paymentModal.paid_on && paymentModal.paid_on !== todayISO()
         ? ` for ${new Date(`${paymentModal.paid_on}T00:00:00`).toLocaleDateString()}` : '';
-      toast.success(left > 0
-        ? `Payment of ${money(paymentModal.amount)} recorded${dated} — ${money(left)} still owed`
-        : `Payment of ${money(paymentModal.amount)} recorded${dated} — debt fully paid`);
+      const added = parseFloat(res.data.deposit_added) || 0;
+      const paidOff = Math.min(typed, owedNow);
+      toast.success(added > 0
+        ? `Debt fully paid${dated} — ${money(added)} kept as a deposit for ${paymentModal.debt.party_name}`
+        : left > 0
+          ? `Payment of ${money(paidOff)} recorded${dated} — ${money(left)} still owed`
+          : typed > owedNow
+            ? `Debt fully paid${dated} — give back ${money(typed - owedNow)} as change`
+            : `Payment of ${money(paidOff)} recorded${dated} — debt fully paid`);
       setPaymentModal(null);
       load();
     } catch (err) {
@@ -505,6 +516,8 @@ export default function DebtsPage() {
         const owed = parseFloat(paymentModal.debt.balance);
         const paying = parseFloat(paymentModal.amount) || 0;
         const left = owed - paying;
+        const canKeep = paymentModal.debt.debt_type === 'receivable' && !!paymentModal.debt.customer;
+        const extraChoice = paymentModal.extra || (canKeep ? 'deposit' : 'change');
         return (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
@@ -517,8 +530,8 @@ export default function DebtsPage() {
             </div>
             <form onSubmit={recordPayment}>
               <div className="mb-1"><label>Amount being paid now</label>
-                <input type="number" step="0.01" min="0.01" max={owed}
-                  placeholder={`Any amount up to ${money(owed)}`}
+                <input type="number" step="0.01" min="0.01"
+                  placeholder={`Any amount — balance is ${money(owed)}`}
                   value={paymentModal.amount}
                   onChange={(e) => setPaymentModal({ ...paymentModal, amount: e.target.value })}
                   required autoFocus /></div>
@@ -529,10 +542,29 @@ export default function DebtsPage() {
                 </button>
                 {paying > 0 && (
                   left < 0
-                    ? <span className="text-red-600 font-semibold">More than the balance</span>
+                    ? <span className="text-amber-700 font-semibold">{money(-left)} more than the balance</span>
                     : <span className="text-slate-600">Remaining after this: <b>{money(left)}</b></span>
                 )}
               </div>
+              {paying > 0 && left < 0 && (
+                <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
+                  <p className="font-semibold text-amber-900 mb-2">What happens to the extra {money(-left)}?</p>
+                  {canKeep && (
+                    <label className="!flex items-start gap-2 !mb-1.5 !normal-case !tracking-normal !text-sm !font-normal !text-slate-800 cursor-pointer">
+                      <input type="radio" className="!w-auto mt-0.5" name="extra" checked={extraChoice === 'deposit'}
+                        onChange={() => setPaymentModal({ ...paymentModal, extra: 'deposit' })} />
+                      <span>Keep it as a deposit for <b>{paymentModal.debt.party_name}</b>
+                        <span className="block text-xs text-slate-600">They can use it on their next purchase, or you can refund it later.</span></span>
+                    </label>
+                  )}
+                  <label className="!flex items-start gap-2 !mb-0 !normal-case !tracking-normal !text-sm !font-normal !text-slate-800 cursor-pointer">
+                    <input type="radio" className="!w-auto mt-0.5" name="extra" checked={extraChoice === 'change'}
+                      onChange={() => setPaymentModal({ ...paymentModal, extra: 'change' })} />
+                    <span>Give it back now as change
+                      <span className="block text-xs text-slate-600">Only {money(owed)} is recorded as paid.</span></span>
+                  </label>
+                </div>
+              )}
               {can.editDebts(user) && (() => {
                 const earlier = paymentModal.paid_on && paymentModal.paid_on < todayISO();
                 return (
@@ -569,8 +601,11 @@ export default function DebtsPage() {
               </div>
               <div className="flex justify-end gap-2">
                 <button type="button" className="btn btn-secondary" onClick={() => setPaymentModal(null)}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={paying <= 0 || left < 0}>
-                  {paying > 0 ? `Save Payment of ${money(paying)}` : 'Save Payment'}
+                <button type="submit" className="btn btn-primary" disabled={paying <= 0}>
+                  {paying <= 0 ? 'Save Payment'
+                    : left < 0 && extraChoice === 'deposit'
+                      ? `Save ${money(owed)} + ${money(-left)} deposit`
+                      : `Save Payment of ${money(Math.min(paying, owed))}`}
                 </button>
               </div>
             </form>
