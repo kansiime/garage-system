@@ -32,4 +32,6 @@ export const can = {
   backdateCashUp: (u) => hasRole(u, 'admin', 'manager'),
   deleteCashUp: (u) => hasRole(u, 'admin'),
   editCustomers: (u) => hasRole(u, 'admin', 'manager'),
+  takeDeposits: (u) => hasRole(u, 'admin', 'manager', 'cashier'),
+  refundDeposits: (u) => hasRole(u, 'admin', 'manager'),
 };

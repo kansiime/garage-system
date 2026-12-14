@@ -147,7 +147,8 @@ class CreditLimitTests(APITestCase):
         self.sell(300)
         res = self.client.get('/api/customers/credit-check/?name=ann&phone=').data
         self.assertEqual(res, {'found': True, 'id': self.ann.id, 'name': 'Ann',
-                               'balance': 300, 'credit_limit': 500})
+                               'balance': 300, 'credit_limit': 500,
+                               'deposit': 0, 'last_deposit': None})
         res = self.client.get('/api/customers/credit-check/?name=Nobody&phone=0700000001').data
         self.assertEqual(res, {'found': False})
         self.assertEqual(Customer.objects.count(), 1)
@@ -170,3 +171,118 @@ class CreditLimitTests(APITestCase):
         self.assertEqual(self.client.post('/api/debts/', {**body, 'debt_type': 'payable',
                                                           'amount': 99999},
                                           format='json').status_code, 201)
+
+
+class DepositTests(APITestCase):
+    """Money a customer pays before taking goods: taken, used in a sale, refunded."""
+
+    def setUp(self):
+        self.admin = User.objects.create_user('admin', password='x', role='admin')
+        self.cashier = User.objects.create_user('cash', password='x', role='cashier')
+        self.oil = Product.objects.create(name='Oil', sku='OIL', cost_price=60,
+                                          selling_price=100, quantity=50)
+        self.musa = Customer.objects.create(name='Musa', phone='0752333444')
+        self.client.force_authenticate(self.cashier)
+
+    def deposit(self, amount, **extra):
+        return self.client.post(f'/api/customers/{self.musa.id}/deposits/',
+                                {'amount': amount, 'method': 'mobile', **extra}, format='json')
+
+    def sell(self, qty, use_deposit=0, paid=0):
+        return self.client.post('/api/sales/', {
+            'reference': f'SL-D{qty}-{use_deposit}', 'customer': self.musa.id,
+            'amount_paid': paid, 'use_deposit': use_deposit, 'payment_method': 'cash',
+            'items': [{'product': self.oil.id, 'quantity': qty, 'unit_price': 100}],
+        }, format='json')
+
+    def cash(self):
+        self.client.force_authenticate(self.admin)
+        res = self.client.get('/api/reports/dashboard/?period=today').data
+        self.client.force_authenticate(self.cashier)
+        return res
+
+    def test_cashier_takes_deposit_and_it_counts_as_cash_in(self):
+        res = self.deposit(500, note='Service kit')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data['balance'], 500)
+        dash = self.cash()
+        self.assertEqual(dash['selected']['cash']['deposits'], 500)
+        self.assertEqual(dash['selected']['cash']['net_cash'], 500)
+        self.assertEqual(dash['selected']['sales']['total'], 0)   # not a sale yet
+        self.assertEqual(dash['deposits_held'], 500)
+        self.assertEqual(dash['deposits_held_count'], 1)
+
+    def test_sale_paid_from_deposit_is_a_sale_but_not_new_cash(self):
+        self.deposit(300)
+        res = self.sell(2, use_deposit=200)
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data['deposit_used'], '200.00')
+        self.assertEqual(res.data['paid_at_sale'], '0.00')
+        self.assertEqual(res.data['amount_paid'], '200.00')
+        self.assertEqual(res.data['payment_type'], 'cash')
+        self.assertEqual(Debt.objects.count(), 0)
+        dash = self.cash()
+        self.assertEqual(dash['selected']['sales']['total'], 200)
+        self.assertEqual(dash['selected']['sales']['profit'], 80)
+        self.assertEqual(dash['selected']['cash']['net_cash'], 300)  # only the deposit itself
+        self.assertEqual(dash['deposits_held'], 100)
+        detail = self.client.get(f'/api/customers/{self.musa.id}/').data
+        self.assertEqual(detail['deposit_balance'], 100)
+        self.assertEqual([d['kind'] for d in detail['deposits']], ['used', 'deposit'])
+        self.assertEqual(detail['deposits'][0]['held_after'], 100)
+
+    def test_rest_of_sale_paid_in_cash_or_left_as_debt(self):
+        self.deposit(150)
+        res = self.sell(3, use_deposit=150, paid=100)
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertEqual(res.data['paid_at_sale'], '100.00')
+        self.assertEqual(Debt.objects.get().balance, 50)
+
+    def test_cannot_use_more_than_is_held(self):
+        self.deposit(100)
+        res = self.sell(2, use_deposit=200)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('use_deposit', res.data)
+        self.assertEqual(Sale.objects.count(), 0)
+        self.oil.refresh_from_db()
+        self.assertEqual(self.oil.quantity, 50)   # nothing sold
+
+    def test_refund_is_for_admins_and_managers(self):
+        self.deposit(300)
+        url = f'/api/customers/{self.musa.id}/refund_deposit/'
+        self.assertEqual(self.client.post(url, {'amount': 100}, format='json').status_code, 403)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.post(url, {'amount': 400}, format='json').status_code, 400)
+        res = self.client.post(url, {'amount': 100, 'method': 'cash'}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data['balance'], 200)
+        self.assertEqual(self.cash()['selected']['cash']['net_cash'], 200)
+
+    def test_extra_paid_on_a_debt_can_be_kept_as_deposit(self):
+        res = self.sell(2)   # 200 on credit
+        debt = Debt.objects.get()
+        url = f'/api/debts/{debt.id}/record_payment/'
+        self.assertEqual(self.client.post(url, {'amount': 250}, format='json').status_code, 400)
+        res = self.client.post(url, {'amount': 250, 'method': 'cash', 'extra_to_deposit': True},
+                               format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(res.data['status'], 'paid')
+        self.assertEqual(res.data['deposit_added'], 50)
+        self.assertEqual(self.client.get(f'/api/customers/{self.musa.id}/deposits/').data['balance'], 50)
+        cash = self.cash()['selected']['cash']
+        self.assertEqual((cash['debts_paid'], cash['deposits'], cash['net_cash']), (200, 50, 250))
+
+    def test_deposit_shows_in_cash_up(self):
+        self.deposit(500)
+        self.client.force_authenticate(self.admin)
+        res = self.client.get('/api/cashup/day/')
+        self.assertEqual(res.status_code, 200)
+        lines = res.data['lines']
+        self.assertEqual(res.data['methods'][1]['in'], 500)   # mobile money
+        self.assertTrue(any(l['kind'] == 'Customer deposit' and float(l['amount']) == 500 for l in lines))
+
+    def test_credit_check_reports_deposit(self):
+        self.deposit(120, note='Tyres')
+        res = self.client.get('/api/customers/credit-check/?name=Musa&phone=0752333444').data
+        self.assertEqual(res['deposit'], 120)
+        self.assertEqual(res['last_deposit']['note'], 'Tyres')

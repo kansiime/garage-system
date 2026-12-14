@@ -393,8 +393,10 @@ function DailyMoneyIn({ days, money }) {
     debts: t.debts + d.debt_payments,
     count: t.count + d.debt_payments_count,
     expenses: t.expenses + d.expenses,
+    deposits: t.deposits + (d.deposits || 0),
     net: t.net + d.net_cash,
-  }), { sales: 0, paid: 0, debts: 0, count: 0, expenses: 0, net: 0 });
+  }), { sales: 0, paid: 0, debts: 0, count: 0, expenses: 0, deposits: 0, net: 0 });
+  const showDeposits = days.some((d) => d.deposits);
   const label = (iso) => new Date(`${iso}T00:00:00`)
     .toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   const chartData = days.map((d) => ({ ...d, label: label(d.date) }));
@@ -447,17 +449,22 @@ function DailyMoneyIn({ days, money }) {
               <th className="text-right">Sales</th>
               <th className="text-right">Paid at sale</th>
               <th className="text-right">Debts paid</th>
+              {showDeposits && <th className="text-right">Deposits</th>}
               <th className="text-right">Expenses</th>
               <th className="text-right">Net cash</th>
             </tr>
           </thead>
           <tbody>
             {[...days].reverse().map((d) => (
-              <tr key={d.date} className={!d.sales && !d.debt_payments && !d.expenses ? 'text-slate-400' : ''}>
+              <tr key={d.date} className={!d.sales && !d.debt_payments && !d.expenses && !d.deposits ? 'text-slate-400' : ''}>
                 <td className="whitespace-nowrap">{label(d.date)}</td>
                 <td className="text-right tabular-nums">{money(d.sales)}</td>
                 <td className="text-right tabular-nums">{money(d.paid_at_sale)}</td>
                 <td className="text-right tabular-nums">{money(d.debt_payments)}</td>
+                {showDeposits && (
+                  <td className={`text-right tabular-nums ${d.deposits < 0 ? 'text-red-600' : ''}`}>
+                    {d.deposits < 0 ? `− ${money(-d.deposits)}` : money(d.deposits || 0)}</td>
+                )}
                 <td className="text-right tabular-nums">{d.expenses ? `− ${money(d.expenses)}` : money(0)}</td>
                 <td className={`text-right tabular-nums font-semibold ${d.net_cash < 0 ? 'text-red-600' : ''}`}>
                   {money(d.net_cash)}</td>
@@ -470,6 +477,10 @@ function DailyMoneyIn({ days, money }) {
               <td className="text-right tabular-nums">{money(totals.sales)}</td>
               <td className="text-right tabular-nums">{money(totals.paid)}</td>
               <td className="text-right tabular-nums">{money(totals.debts)}</td>
+              {showDeposits && (
+                <td className="text-right tabular-nums">
+                  {totals.deposits < 0 ? `− ${money(-totals.deposits)}` : money(totals.deposits)}</td>
+              )}
               <td className="text-right tabular-nums">{totals.expenses ? `− ${money(totals.expenses)}` : money(0)}</td>
               <td className={`text-right tabular-nums ${totals.net < 0 ? 'text-red-600' : ''}`}>{money(totals.net)}</td>
             </tr>

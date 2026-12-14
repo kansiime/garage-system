@@ -9,8 +9,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .models import Customer
-from .serializers import CustomerSerializer, MergeSerializer
+from .models import Customer, CustomerDeposit, deposit_balance
+from .serializers import CustomerSerializer, DepositSerializer, MergeSerializer
 from . import services
 from apps.accounts.audit import log
 from apps.accounts.models import GarageSettings
@@ -25,13 +25,33 @@ def _local(dt, fmt='%Y-%m-%d %H:%M'):
     return timezone.localtime(dt).strftime(fmt) if dt else None
 
 
+def _deposit_rows(deposits):
+    """Deposit movements, newest first, with what was held after each."""
+    held = ZERO
+    after = {}
+    for d in reversed(deposits):
+        held += d.signed_amount
+        after[d.id] = held
+    return [{
+        'id': d.id, 'kind': d.kind, 'kind_display': d.get_kind_display(),
+        'amount': float(d.amount), 'method_display': d.get_method_display() if d.method else '',
+        'note': d.note, 'sale_id': d.sale_id, 'sale_reference': d.sale.reference if d.sale else '',
+        'date': _local(d.received_at, '%Y-%m-%d' if d.backdated else '%Y-%m-%d %H:%M'),
+        'entered': _local(d.created_at) if d.backdated else None,
+        'by': d.user.username if d.user else '',
+        'held_after': float(after[d.id]),
+    } for d in deposits]
+
+
 class CustomerViewSet(viewsets.ModelViewSet):
     queryset = Customer.objects.all()
     serializer_class = CustomerSerializer
     permission_classes = [IsAuthenticated, RoleBasedPermission]
     allowed_roles = ['admin', 'manager', 'cashier']
     write_roles = ['admin', 'manager']
-    open_write_actions = ['create']   # cashiers can register a new customer
+    # Cashiers can register a new customer and take a deposit; refunds are
+    # for admins and managers
+    open_write_actions = ['create', 'deposits']
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -79,8 +99,11 @@ class CustomerViewSet(viewsets.ModelViewSet):
         follow_ups = DebtFollowUp.objects.filter(debt__in=debts).select_related('user') \
             .order_by('-contacted_on', '-created_at')
         shop = GarageSettings.load()
+        deposits = list(c.deposits.select_related('user', 'sale'))
         return Response({
             'id': c.id, 'name': c.name, 'phone': c.phone, 'notes': c.notes,
+            'deposit_balance': float(sum((d.signed_amount for d in deposits), ZERO)),
+            'deposits': _deposit_rows(deposits),
             'credit_limit': float(c.credit_limit) if c.credit_limit is not None else None,
             'currency': shop.currency_symbol or shop.currency_code or 'UGX',
             'summary': {
@@ -148,10 +171,51 @@ class CustomerViewSet(viewsets.ModelViewSet):
                                    request.query_params.get('phone', ''))
         if c is None:
             return Response({'found': False})
+        last = c.deposits.filter(kind='deposit').first()
         return Response({
             'found': True, 'id': c.id, 'name': c.name,
             'balance': float(amount_owed(c)),
+            'deposit': float(deposit_balance(c)),
+            'last_deposit': {'date': _local(last.received_at, '%Y-%m-%d'), 'note': last.note}
+            if last else None,
             'credit_limit': float(c.credit_limit) if c.credit_limit is not None else None,
+        })
+
+    @action(detail=True, methods=['get', 'post'])
+    def deposits(self, request, pk=None):
+        """GET: what's held for the customer and every movement.
+        POST: take a deposit (money paid before taking any goods)."""
+        c = self.get_object()
+        if request.method == 'POST':
+            serializer = DepositSerializer(data=request.data, context={'request': request})
+            serializer.is_valid(raise_exception=True)
+            data = serializer.validated_data
+            with transaction.atomic():
+                d = services.add_deposit(c, data['amount'], method=data['method'],
+                                         note=data.get('note', ''), user=request.user,
+                                         received_at=serializer.received_at())
+            log(request, 'create', 'Customer', c.id, f'Deposit {d.amount} from {c.name}'
+                + (f' (received {data["paid_on"]})' if d.backdated else ''))
+        deposits = list(c.deposits.select_related('user', 'sale'))
+        return Response({
+            'balance': float(sum((d.signed_amount for d in deposits), ZERO)),
+            'deposits': _deposit_rows(deposits),
+        })
+
+    @action(detail=True, methods=['post'])
+    def refund_deposit(self, request, pk=None):
+        """Give deposit money back to the customer (admins and managers)."""
+        c = self.get_object()
+        serializer = DepositSerializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        with transaction.atomic():
+            d = services.refund_deposit(c, data['amount'], method=data['method'],
+                                        note=data.get('note', ''), user=request.user)
+        log(request, 'update', 'Customer', c.id, f'Refunded deposit {d.amount} to {c.name}')
+        return Response({
+            'balance': float(deposit_balance(c)),
+            'deposits': _deposit_rows(list(c.deposits.select_related('user', 'sale'))),
         })
 
     @action(detail=True, methods=['post'])

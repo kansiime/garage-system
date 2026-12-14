@@ -13,7 +13,7 @@ import { useUser, can } from '@/lib/useUser';
 import { PAYMENT_METHODS, methodLabel } from '@/lib/paymentMethods';
 import CustomerNameInput from '@/components/CustomerNameInput';
 import CreditLimitWarning from '@/components/CreditLimitWarning';
-import { MessageCircle, Receipt, TriangleAlert, X } from 'lucide-react';
+import { MessageCircle, Receipt, TriangleAlert, Wallet, X } from 'lucide-react';
 import { useCreditCheck, creditPosition } from '@/lib/useCreditCheck';
 
 const todayISO = () => {
@@ -72,6 +72,17 @@ export default function SalesPage() {
     // eslint-disable-next-line
   }, []);
 
+  // Opened from a customer's page (/sales?customer=12) to use their deposit
+  useEffect(() => {
+    const cid = new URLSearchParams(window.location.search).get('customer');
+    if (!cid) return;
+    api.get(`/customers/${cid}/`).then(({ data: c }) => {
+      setPickedCustomer({ id: c.id, name: c.name, phone: c.phone, balance: c.summary.outstanding, credit_limit: c.credit_limit });
+      setForm((f) => ({ ...f, customer: c.id, customer_name: c.name, customer_phone: c.phone || '' }));
+    }).catch(() => {});
+    // eslint-disable-next-line
+  }, []);
+
   const addItem = () => setItems([...items, { product: '', quantity: 1, unit_price: 0 }]);
   const removeItem = (i) => setItems(items.filter((_, idx) => idx !== i));
   const updateItem = (i, field, value) => {
@@ -85,15 +96,22 @@ export default function SalesPage() {
   };
   const total = items.reduce((s, i) => s + (i.quantity || 0) * (i.unit_price || 0), 0);
 
+  // Money the customer paid earlier (a deposit) can pay for this sale
+  const lookup = useCreditCheck(form.customer_name, form.customer_phone, true);
+  const held = lookup?.deposit || 0;
+  const [useDeposit, setUseDeposit] = useState(true);
+  const depositUse = held > 0 && useDeposit ? Math.min(held, total) : 0;
+  const due = total - depositUse;   // what's left to pay now or owe
+
   // Auto-fill amount_paid based on payment type
   useEffect(() => {
     if (form.payment_type === 'cash') {
-      setForm((f) => ({ ...f, amount_paid: total.toString() }));
+      setForm((f) => ({ ...f, amount_paid: due.toString() }));
     } else if (form.payment_type === 'credit') {
       setForm((f) => ({ ...f, amount_paid: '0' }));
     }
     // eslint-disable-next-line
-  }, [form.payment_type, total]);
+  }, [form.payment_type, due]);
 
   const generateRef = () => {
     const d = new Date();
@@ -103,6 +121,7 @@ export default function SalesPage() {
 
   const resetForm = () => {
     setPickedCustomer(null);
+    setUseDeposit(true);
     setForm({
       reference: generateRef(), customer: null, customer_name: '', customer_phone: '',
       payment_type: 'cash', payment_method: 'cash', amount_paid: '', notes: '', sale_date: '',
@@ -112,7 +131,7 @@ export default function SalesPage() {
   };
   useEffect(() => { resetForm(); }, []);
 
-  const unpaidNow = Math.max(0, total - (parseFloat(form.amount_paid) || 0));
+  const unpaidNow = Math.max(0, due - (parseFloat(form.amount_paid) || 0));
   // A typed (not picked) name is looked up so the warning shows before saving
   const typedCustomer = useCreditCheck(form.customer_name, form.customer_phone,
     !form.customer && form.payment_type !== 'cash');
@@ -129,8 +148,8 @@ export default function SalesPage() {
       return;
     }
     const paid = parseFloat(form.amount_paid || 0);
-    if (form.payment_type === 'cash' && paid < total) {
-      const msg = `Cash sales must be fully paid. Total is ${money(total)}, amount paid is ${money(paid)}.`;
+    if (form.payment_type === 'cash' && paid < due) {
+      const msg = `Cash sales must be fully paid. ${depositUse ? 'Left to pay' : 'Total'} is ${money(due)}, amount paid is ${money(paid)}.`;
       setError(msg);
       toast.error(msg);
       return;
@@ -141,19 +160,19 @@ export default function SalesPage() {
       toast.error(msg);
       return;
     }
-    if (form.payment_type === 'partial' && (paid <= 0 || paid >= total)) {
-      const msg = 'Partial payments must be greater than 0 and less than the total.';
+    if (form.payment_type === 'partial' && due > 0 && (paid <= 0 || paid >= due)) {
+      const msg = `Partial payments must be greater than 0 and less than ${depositUse ? 'what is left to pay' : 'the total'}.`;
       setError(msg);
       toast.error(msg);
       return;
     }
-    if (paid > total && form.payment_type !== 'cash') {
-      const msg = `Amount paid (${money(paid)}) is more than the total (${money(total)}).`;
+    if (paid > due && form.payment_type !== 'cash') {
+      const msg = `Amount paid (${money(paid)}) is more than ${depositUse ? 'what is left to pay' : 'the total'} (${money(due)}).`;
       setError(msg);
       toast.error(msg);
       return;
     }
-    if (paid < total && !form.customer_name.trim()) {
+    if (paid < due && !form.customer_name.trim()) {
       const msg = 'Enter the customer name — the unpaid balance will be recorded as their debt.';
       setError(msg);
       toast.error(msg);
@@ -166,7 +185,8 @@ export default function SalesPage() {
         ...form,
         sale_date: (can.backdateSales(user) && form.sale_date) || null,
         // Cash handed over beyond the total is change, not payment
-        amount_paid: Math.min(paid, total),
+        amount_paid: Math.min(paid, due),
+        use_deposit: depositUse,
         items: items.map((i) => ({
           product: parseInt(i.product),
           quantity: parseInt(i.quantity),
@@ -178,6 +198,8 @@ export default function SalesPage() {
         toast.success(sale.debt_merged
           ? `Sale saved. ${money(sale.balance)} added to ${sale.customer_name}'s debt — now owes ${money(sale.customer_total_debt)}.`
           : `Sale saved. ${money(sale.balance)} recorded as debt for ${sale.customer_name}.`);
+      } else if (depositUse) {
+        toast.success(`Sale saved — ${money(depositUse)} taken from ${sale.customer_name}'s deposit, ${money(held - depositUse)} left.`);
       } else {
         toast.success(`Sale saved — ${money(total)}`);
       }
@@ -327,9 +349,31 @@ export default function SalesPage() {
           </div>
         )}
 
-        {form.payment_type !== 'cash' && total > 0 && (
+        {held > 0 && (
+          <div className="mb-4 p-3 rounded-lg border bg-emerald-50 border-emerald-200 text-sm text-emerald-800 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <Wallet className="w-5 h-5 mt-0.5 shrink-0 text-emerald-600" />
+              <div>
+                <p className="font-semibold">{lookup.name} has {money(held)} on deposit</p>
+                {lookup.last_deposit && (
+                  <p className="text-emerald-700">
+                    Last paid {new Date(`${lookup.last_deposit.date}T00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+                    {lookup.last_deposit.note ? ` · ${lookup.last_deposit.note}` : ''}
+                  </p>
+                )}
+              </div>
+            </div>
+            <label className="!normal-case !tracking-normal !text-sm !font-semibold !text-emerald-800 !mb-0 flex items-center gap-2">
+              <input type="checkbox" className="!w-auto !min-h-0" checked={useDeposit}
+                onChange={(e) => setUseDeposit(e.target.checked)} />
+              Use it for this sale
+            </label>
+          </div>
+        )}
+
+        {form.payment_type !== 'cash' && due > 0 && (
           <div className="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800">
-            <b>Balance owed:</b> {money(Math.max(0, total - (parseFloat(form.amount_paid) || 0)))}
+            <b>Balance owed:</b> {money(Math.max(0, due - (parseFloat(form.amount_paid) || 0)))}
             {' '}— will be added to {form.customer_name.trim() || 'the customer'}&apos;s debt
             {' '}(combined with any balance they already owe).
           </div>
@@ -386,6 +430,16 @@ export default function SalesPage() {
           <div>
             <p className="text-xs text-slate-500 uppercase font-semibold">Total</p>
             <p className="text-2xl font-bold text-slate-900">{money(total)}</p>
+            {depositUse > 0 && (
+              <div className="text-sm mt-2 space-y-0.5 min-w-[15rem]">
+                <div className="flex justify-between gap-6"><span className="text-slate-500">From deposit</span>
+                  <b className="text-emerald-700">− {money(depositUse)}</b></div>
+                <div className="flex justify-between gap-6"><span className="text-slate-500">To pay now</span>
+                  <b>{money(due)}</b></div>
+                <div className="flex justify-between gap-6"><span className="text-slate-500">Deposit left after</span>
+                  <b>{money(held - depositUse)}</b></div>
+              </div>
+            )}
           </div>
           <div className="flex gap-2">
             <button type="button" className="btn btn-secondary" onClick={resetForm}>Clear</button>
@@ -563,6 +617,9 @@ export default function SalesPage() {
               <div className="rounded-lg bg-green-50 p-3">
                 <p className="text-xs text-slate-500">Paid</p>
                 <p className="font-semibold text-green-700">{money(selected.amount_paid)}</p>
+                {parseFloat(selected.deposit_used) > 0 && (
+                  <p className="text-xs text-emerald-700 mt-0.5">{money(selected.deposit_used)} from deposit</p>
+                )}
               </div>
               <div className="rounded-lg bg-red-50 p-3">
                 <p className="text-xs text-slate-500">Balance</p>

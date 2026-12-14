@@ -44,17 +44,22 @@ class SaleSerializer(serializers.ModelSerializer):
     sale_date = serializers.DateField(write_only=True, required=False, allow_null=True)
     # An admin or manager can let a sale take a customer past their credit limit
     override_credit_limit = serializers.BooleanField(write_only=True, required=False, default=False)
+    # How much of the customer's deposit pays for this sale (amount_paid is
+    # then the money taken at the counter on top of it)
+    use_deposit = serializers.DecimalField(max_digits=14, decimal_places=2, write_only=True,
+                                           required=False, default=Decimal('0'))
 
     class Meta:
         model = Sale
         fields = [
             'id', 'reference', 'customer', 'customer_name', 'customer_phone',
-            'payment_type', 'payment_method', 'paid_at_sale',
+            'payment_type', 'payment_method', 'paid_at_sale', 'deposit_used', 'use_deposit',
             'total_amount', 'amount_paid', 'balance',
             'debt_balance', 'debt_status', 'debt_id',
             'notes', 'items', 'created_at', 'sale_date', 'override_credit_limit',
         ]
-        read_only_fields = ['user', 'created_at', 'total_amount', 'payment_type', 'paid_at_sale']
+        read_only_fields = ['user', 'created_at', 'total_amount', 'payment_type', 'paid_at_sale',
+                            'deposit_used']
 
     def _charge(self, obj):
         charges = list(obj.debt_charges.all())
@@ -91,13 +96,25 @@ class SaleSerializer(serializers.ModelSerializer):
         if not items:
             raise serializers.ValidationError({'items': 'Add at least one item.'})
         total = sum((Decimal(i['quantity']) * i['unit_price'] for i in items), Decimal('0'))
-        paid = attrs.get('amount_paid') or Decimal('0')
-        if paid < 0:
+        cash = attrs.get('amount_paid') or Decimal('0')
+        deposit = attrs.pop('use_deposit', None) or Decimal('0')
+        if cash < 0:
             raise serializers.ValidationError({'amount_paid': 'Amount paid cannot be negative.'})
+        if deposit < 0:
+            raise serializers.ValidationError({'use_deposit': 'Deposit used cannot be negative.'})
+        if deposit > total:
+            raise serializers.ValidationError(
+                {'use_deposit': f'Deposit used ({deposit:,.2f}) is more than the total ({total:,.2f}).'})
+        paid = cash + deposit
         if paid > total:
             raise serializers.ValidationError(
                 {'amount_paid': f'Amount paid ({paid:,.2f}) is more than the total ({total:,.2f}).'}
             )
+        if deposit and not (attrs.get('customer') or attrs.get('customer_name')):
+            raise serializers.ValidationError({'use_deposit': 'Pick the customer whose deposit pays for this.'})
+        attrs['amount_paid'] = paid
+        attrs['_cash'] = cash
+        attrs['deposit_used'] = deposit
         if attrs.get('customer'):
             # Picked from the customer list: the sale records their details
             attrs['customer_name'] = attrs['customer'].name
@@ -119,6 +136,7 @@ class SaleSerializer(serializers.ModelSerializer):
 
         items_data = validated_data.pop('items')
         total = validated_data.pop('_total')
+        cash = validated_data.pop('_cash')
         sale_date = validated_data.pop('sale_date', None)
         override_limit = validated_data.pop('override_credit_limit', False)
         user = validated_data.get('user')
@@ -144,9 +162,10 @@ class SaleSerializer(serializers.ModelSerializer):
                     f"{validated_data.get('notes') or ''}\n"
                     f"Allowed over credit limit by {user.username}."
                 ).strip()
-            sale = Sale.objects.create(
-                total_amount=total, paid_at_sale=validated_data.get('amount_paid') or 0,
-                **validated_data)
+            sale = Sale.objects.create(total_amount=total, paid_at_sale=cash, **validated_data)
+            if sale.deposit_used:
+                from apps.customers.services import use_deposit
+                sale._deposit_use = use_deposit(sale.customer, sale.deposit_used, sale=sale, user=user)
             movement_ids = []
             for item in items_data:
                 product = products[item['product'].id]
@@ -206,6 +225,7 @@ class SaleSerializer(serializers.ModelSerializer):
         Sale.objects.filter(pk=sale.pk).update(created_at=when)
         StockMovement.objects.filter(id__in=movement_ids).update(created_at=when)
         sale.debt_charges.update(created_at=when)
+        sale.deposit_uses.update(received_at=when)
         if hasattr(sale, '_debt') and not sale._debt_merged:
             # Brand-new debt that only holds this sale
             Debt.objects.filter(pk=sale._debt.pk).update(created_at=when)

@@ -95,7 +95,7 @@ class DashboardTests(APITestCase):
         self.assertEqual(daily[1]['sales'], 0)
         self.assertEqual(daily[3], {'date': str(today), 'sales': 100, 'paid_at_sale': 100,
                                     'debt_payments': 75, 'debt_payments_count': 1,
-                                    'expenses': 0, 'net_cash': 175})
+                                    'expenses': 0, 'deposits': 0, 'net_cash': 175})
 
     def test_profit_is_split_into_collected_and_still_in_debts(self):
         # Two sales, each 100 profit: one paid in full, one on credit,
@@ -132,7 +132,7 @@ class DashboardTests(APITestCase):
 
         money_in = self.client.get('/api/reports/money-in/?period=week&output=json').data
         self.assertEqual(len(money_in['rows']), 7)
-        self.assertEqual(money_in['rows'][0], [str(timezone.localdate()), 300, 0, 100, 0, 100])
+        self.assertEqual(money_in['rows'][0], [str(timezone.localdate()), 300, 0, 100, 0, 0, 100])
         self.assertEqual(money_in['summary']['Debts Paid'], 100)
 
         profit = self.client.get('/api/reports/profit/?period=today&output=json').data['summary']
@@ -235,13 +235,14 @@ class DashboardTests(APITestCase):
 
         cash = self.client.get('/api/reports/dashboard/').data['selected']['cash']
         self.assertEqual(cash, {'paid_at_sale': 250, 'debts_paid': 100, 'money_in': 350,
+                                'deposits': 0, 'deposits_taken': 0, 'deposits_refunded': 0,
                                 'expenses_paid': 70, 'net_cash': 280})
         self.assertEqual(self.client.get('/api/reports/overview/?period=today')
                          .data['kpis']['cash']['net_cash'], 280)
         day = self.client.get('/api/reports/overview/?period=today').data['daily_money_in'][-1]
         self.assertEqual((day['paid_at_sale'], day['expenses'], day['net_cash']), (250, 70, 280))
         row = self.client.get('/api/reports/money-in/?period=today&output=json').data['rows'][0]
-        self.assertEqual(row, [str(today), 400, 250, 100, 70, 280])
+        self.assertEqual(row, [str(today), 400, 250, 100, 0, 70, 280])
 
 
 class ReturnsProfitTests(APITestCase):

@@ -2,11 +2,13 @@
 
 /**
  * Money that actually came in for the period, less expenses paid:
- * Paid at sale + Debts paid − Expenses = Net cash.
+ * Paid at sale + Debts paid (+ customer deposits, net of refunds) − Expenses = Net cash.
  */
 export default function CashFlow({ cash, money, label }) {
   if (!cash) return null;
   const negative = cash.net_cash < 0;
+  const deposits = Number(cash.deposits) || 0;
+  const debtsIn = Number(cash.debts_paid) + deposits;
   return (
     <div className="card mb-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
@@ -18,7 +20,16 @@ export default function CashFlow({ cash, money, label }) {
       <div className="grid grid-cols-2 md:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1.2fr] items-center gap-x-3 gap-y-3">
         <Part label="Paid at sale" value={money(cash.paid_at_sale)} dot="#2563eb" />
         <Op>+</Op>
-        <Part label="Debts paid" value={money(cash.debts_paid)} dot="#d97706" />
+        {deposits !== 0 ? (
+          <div className="min-w-0">
+            <Part label="Debts paid + deposits" value={money(debtsIn)} dot="#d97706" />
+            <p className="text-xs text-slate-500 tabular-nums">
+              {money(cash.debts_paid)} debts<br />{deposits < 0 ? '−' : ''}{money(Math.abs(deposits))} deposits
+            </p>
+          </div>
+        ) : (
+          <Part label="Debts paid" value={money(cash.debts_paid)} dot="#d97706" />
+        )}
         <Op>−</Op>
         <Part label="Expenses paid" value={money(cash.expenses_paid)} dot="#94a3b8" minus />
         <Op>=</Op>

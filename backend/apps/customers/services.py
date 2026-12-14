@@ -71,7 +71,10 @@ def merge(keep, other):
     from apps.debts.services import merge_debts
     from apps.sales.models import Sale
 
+    from .models import CustomerDeposit
+
     Sale.objects.filter(customer=other).update(customer=keep)
+    CustomerDeposit.objects.filter(customer=other).update(customer=keep)
     Debt.objects.filter(customer=other).update(
         customer=keep, party_name=keep.name, party_phone=keep.phone)
     open_debts = list(
@@ -87,3 +90,48 @@ def merge(keep, other):
     keep.save()
     other.delete()
     return keep
+
+
+def _locked_balance(customer):
+    """Lock the customer (so two takes can't both spend the same deposit) and
+    return what is held for them."""
+    from .models import Customer, deposit_balance
+    customer = Customer.objects.select_for_update().get(pk=customer.pk)
+    return customer, deposit_balance(customer)
+
+
+def add_deposit(customer, amount, *, method='cash', note='', user=None, received_at=None):
+    from django.utils import timezone
+    from rest_framework.exceptions import ValidationError
+    from .models import CustomerDeposit
+    if amount <= 0:
+        raise ValidationError({'amount': 'Deposit must be greater than 0.'})
+    return CustomerDeposit.objects.create(
+        customer=customer, kind='deposit', amount=amount, method=method, note=note,
+        user=user, received_at=received_at or timezone.now())
+
+
+def use_deposit(customer, amount, *, sale, user=None):
+    """Take `amount` off the customer's deposit to pay part of `sale`.
+    Call inside a transaction."""
+    from rest_framework.exceptions import ValidationError
+    from .models import CustomerDeposit
+    customer, held = _locked_balance(customer)
+    if amount > held:
+        raise ValidationError({'use_deposit': (
+            f'{customer.name} has {held:,.2f} on deposit, less than the {amount:,.2f} asked for.')})
+    return CustomerDeposit.objects.create(
+        customer=customer, kind='used', amount=amount, sale=sale, user=user,
+        note=f'Sale {sale.reference}', received_at=sale.created_at)
+
+
+def refund_deposit(customer, amount, *, method='cash', note='', user=None):
+    from rest_framework.exceptions import ValidationError
+    from .models import CustomerDeposit
+    if amount <= 0:
+        raise ValidationError({'amount': 'Refund must be greater than 0.'})
+    customer, held = _locked_balance(customer)
+    if amount > held:
+        raise ValidationError({'amount': f'Only {held:,.2f} is held for {customer.name}.'})
+    return CustomerDeposit.objects.create(
+        customer=customer, kind='refund', amount=amount, method=method, note=note, user=user)

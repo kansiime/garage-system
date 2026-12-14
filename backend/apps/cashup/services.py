@@ -1,10 +1,10 @@
 """
 Money in and out for one day, by payment method.
 
-In:  money taken at the counter for sales, customer debt payments, and refunds
-     from suppliers for returned goods.
-Out: money paid at purchase time, supplier debt payments, expenses, and cash
-     refunds to customers.
+In:  money taken at the counter for sales, customer debt payments, customer
+     deposits, and refunds from suppliers for returned goods.
+Out: money paid at purchase time, supplier debt payments, expenses, cash
+     refunds to customers, and deposits given back.
 Adjustments (returns credited against a debt) and unpaid expenses move no money.
 """
 from datetime import datetime, timedelta
@@ -14,6 +14,7 @@ from django.db.models.functions import TruncDate
 from django.utils import timezone
 
 from apps.accounts.choices import PAYMENT_METHODS
+from apps.customers.models import CustomerDeposit
 from apps.debts.models import DebtPayment
 from apps.expenses.models import Expense
 from apps.purchases.models import Purchase
@@ -55,6 +56,13 @@ def day_lines(day):
         else:
             add('out', 'Supplier payment', p.method, p.amount, p.debt.reference,
                 p.debt.party_name, p.paid_at)
+    # Deposits customers paid ahead of taking goods, and deposits given back.
+    # Deposit used in a sale moves no money and is not listed.
+    for d in CustomerDeposit.objects.filter(kind__in=('deposit', 'refund'),
+                                            **_day_range(day, 'received_at')).select_related('customer'):
+        add('in' if d.kind == 'deposit' else 'out',
+            'Customer deposit' if d.kind == 'deposit' else 'Deposit refund',
+            d.method or 'cash', d.amount, '', d.customer.name, d.received_at)
     for p in Purchase.objects.filter(purchase_date=day).select_related('supplier'):
         add('out', 'Purchase', p.payment_method, p.paid_at_purchase, p.reference,
             p.supplier.name if p.supplier else '', p.created_at)
@@ -137,6 +145,8 @@ def missed_days(today=None, lookback=30):
         days(Sale.objects.filter(paid_at_sale__gt=0, **when))
         | days(DebtPayment.objects.filter(**paid_when).exclude(method='adjustment'), 'paid_at')
         | days(Return.objects.filter(resolution='refund', **when))
+        | days(CustomerDeposit.objects.filter(kind__in=('deposit', 'refund'), received_at__gte=when['created_at__gte'],
+                                              received_at__lt=when['created_at__lt']), 'received_at')
         | set(Purchase.objects.filter(paid_at_purchase__gt=0, purchase_date__gte=start,
                                       purchase_date__lt=today)
               .values_list('purchase_date', flat=True))
