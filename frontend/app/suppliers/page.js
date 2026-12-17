@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Pagination from '@/components/Pagination';
-import api from '@/lib/api';
+import api, { apiError } from '@/lib/api';
 import { usePagination } from '@/lib/usePagination';
 import SidePanel from '@/components/SidePanel';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
@@ -45,8 +45,7 @@ export default function SuppliersPage() {
       setPanel(null);
       load();
     } catch (err) {
-      const d = err.response?.data;
-      setError(typeof d === 'object' ? JSON.stringify(d) : 'Could not save supplier.');
+      setError(apiError(err, 'Could not save supplier.'));
     }
   };
 
@@ -59,8 +58,7 @@ export default function SuppliersPage() {
       setPanel(null);
       load();
     } catch (err) {
-      const d = err.response?.data;
-      setError(typeof d === 'object' ? JSON.stringify(d) : 'Could not save category.');
+      setError(apiError(err, 'Could not save category.'));
     }
   };
 
@@ -157,7 +155,7 @@ export default function SuppliersPage() {
               </div>
               <div>
                 <label>Phone</label>
-                <input value={sForm.phone}
+                <input maxLength={60} value={sForm.phone}
                   onChange={(e) => setSForm({ ...sForm, phone: e.target.value })}
                   placeholder="e.g. 0782176561 / 0765192072" />
               </div>

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import Pagination from '@/components/Pagination';
-import api from '@/lib/api';
+import api, { apiError } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { usePagination } from '@/lib/usePagination';
 import SidePanel from '@/components/SidePanel';
@@ -73,8 +73,7 @@ export default function ExpensesPage() {
       setModal(null);
       load();
     } catch (err) {
-      const d = err.response?.data;
-      setError(typeof d === 'object' ? JSON.stringify(d) : 'Could not save expense.');
+      setError(apiError(err, 'Could not save expense.'));
     }
   };
 

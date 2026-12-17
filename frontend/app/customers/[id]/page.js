@@ -218,7 +218,7 @@ export default function CustomerDetailPage() {
                 <input value={editing.name} required
                   onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></div>
               <div><label>Phone</label>
-                <input value={editing.phone}
+                <input maxLength={60} value={editing.phone}
                   onChange={(e) => setEditing({ ...editing, phone: e.target.value })} /></div>
               <div className="md:col-span-2"><label>Credit limit</label>
                 <input type="number" min="0" step="1" placeholder="No limit" value={editing.credit_limit}

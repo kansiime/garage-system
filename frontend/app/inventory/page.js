@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
-import api from '@/lib/api';
+import api, { apiError } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { useUser, can } from '@/lib/useUser';
 import SidePanel from '@/components/SidePanel';
@@ -93,12 +93,7 @@ export default function InventoryPage() {
       setFormOpen(false);
       load();
     } catch (err) {
-      const d = err.response?.data;
-      setError(
-        d?.sku?.[0] ||
-        d?.name?.[0] ||
-        (typeof d === 'object' ? JSON.stringify(d) : 'Could not save product.')
-      );
+      setError(apiError(err, 'Could not save product.'));
     }
   };
 

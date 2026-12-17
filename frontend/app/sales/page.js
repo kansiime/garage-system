@@ -315,7 +315,7 @@ export default function SalesPage() {
               onPick={(c) => { setPickedCustomer(c); setForm({ ...form, customer: c.id, customer_name: c.name, customer_phone: c.phone || '', override_credit_limit: false }); }}
               onClear={() => { setPickedCustomer(null); setForm({ ...form, customer: null, customer_name: '', customer_phone: '', override_credit_limit: false }); }} /></div>
           <div><label>Customer Phone</label>
-            <input placeholder="Optional" value={form.customer_phone} readOnly={!!form.customer}
+            <input maxLength={60} placeholder="Optional" value={form.customer_phone} readOnly={!!form.customer}
               title={form.customer ? 'Change the phone on the Customers page' : undefined}
               onChange={(e) => setForm({ ...form, customer_phone: e.target.value })} /></div>
           <div><label>Payment Type</label>

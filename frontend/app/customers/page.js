@@ -95,7 +95,7 @@ export default function CustomersPage() {
               <input value={adding.name} required autoFocus
                 onChange={(e) => setAdding({ ...adding, name: e.target.value })} /></div>
             <div><label>Phone</label>
-              <input value={adding.phone}
+              <input maxLength={60} value={adding.phone}
                 onChange={(e) => setAdding({ ...adding, phone: e.target.value })} /></div>
             <div><label>Notes</label>
               <input value={adding.notes} placeholder="e.g. Vehicle, where they work…"

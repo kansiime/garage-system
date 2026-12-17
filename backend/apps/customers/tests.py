@@ -286,3 +286,31 @@ class DepositTests(APITestCase):
         res = self.client.get('/api/customers/credit-check/?name=Musa&phone=0752333444').data
         self.assertEqual(res['deposit'], 120)
         self.assertEqual(res['last_deposit']['note'], 'Tyres')
+
+
+class LongDetailsTests(APITestCase):
+    """Long customer names and two phone numbers fit on a sale and a debt."""
+
+    NAME = 'Kampala Central Boda Riders Association Ltd Kisenyi Branch'
+    PHONES = '0772 123456 / 0701 654321'
+
+    def setUp(self):
+        self.client.force_authenticate(User.objects.create_user('cash', password='x', role='cashier'))
+        self.oil = Product.objects.create(name='Oil', sku='OIL', cost_price=60,
+                                          selling_price=100, quantity=50)
+
+    def test_credit_sale_with_long_name_and_two_phones(self):
+        res = self.client.post('/api/sales/', {
+            'reference': 'SL-LONG', 'customer_name': self.NAME, 'customer_phone': self.PHONES,
+            'amount_paid': 0, 'payment_method': 'cash',
+            'items': [{'product': self.oil.id, 'quantity': 1, 'unit_price': 100}],
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        customer = Customer.objects.get(name=self.NAME)
+        self.assertEqual(customer.phone, self.PHONES)
+        self.assertEqual(customer.debts.get().party_phone, self.PHONES)
+
+    def test_phone_over_60_characters_is_refused(self):
+        res = self.client.post('/api/customers/', {'name': 'X', 'phone': '1' * 61}, format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('phone', res.data)

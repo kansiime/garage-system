@@ -20,7 +20,7 @@ class Return(models.Model):
     resolution = models.CharField(max_length=20, choices=RESOLUTION, default='pending')
 
     party_name = models.CharField(max_length=200, blank=True)
-    party_phone = models.CharField(max_length=20, blank=True)
+    party_phone = models.CharField(max_length=60, blank=True)
 
     # Link to the original sale or purchase (optional, by reference)
     original_reference = models.CharField(max_length=50, blank=True)

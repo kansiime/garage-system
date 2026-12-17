@@ -10,7 +10,7 @@ class User(AbstractUser):
         ('storekeeper', 'Storekeeper'),
     ]
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='cashier')
-    phone = models.CharField(max_length=20, blank=True)
+    phone = models.CharField(max_length=60, blank=True)
 
     def __str__(self):
         return f"{self.username} ({self.role})"
@@ -19,7 +19,7 @@ class GarageSettings(models.Model):
     """Single-row settings for the garage. Always use .load() to access."""
     name = models.CharField(max_length=200, default='My Garage')
     address = models.TextField(blank=True)
-    phone = models.CharField(max_length=30, blank=True)
+    phone = models.CharField(max_length=60, blank=True)
     email = models.EmailField(blank=True)
     tin = models.CharField(max_length=50, blank=True, verbose_name='TIN')
     currency_code = models.CharField(max_length=10, default='UGX')
