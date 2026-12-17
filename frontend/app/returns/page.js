@@ -154,7 +154,7 @@ export default function ReturnsPage() {
             <input placeholder="Customer or supplier" value={form.party_name}
               onChange={(e) => setForm({ ...form, party_name: e.target.value })} /></div>
           <div><label>Party Phone</label>
-            <input value={form.party_phone} onChange={(e) => setForm({ ...form, party_phone: e.target.value })} /></div>
+            <input maxLength={60} value={form.party_phone} onChange={(e) => setForm({ ...form, party_phone: e.target.value })} /></div>
           <div><label>Original Ref</label>
             <input placeholder="SL-... or PO-..." value={form.original_reference}
               onChange={(e) => setForm({ ...form, original_reference: e.target.value })} /></div>

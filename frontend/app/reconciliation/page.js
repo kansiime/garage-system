@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import ProductPicker from '@/components/ProductPicker';
-import api from '@/lib/api';
+import api, { apiError } from '@/lib/api';
 
 export default function ReconciliationPage() {
   const [products, setProducts] = useState([]);
@@ -42,8 +42,7 @@ export default function ReconciliationPage() {
       setForm({ product: '', physical_quantity: '', notes: '' });
       load();
     } catch (err) {
-      const d = err.response?.data;
-      setError(typeof d === 'object' ? JSON.stringify(d) : 'Could not save reconciliation.');
+      setError(apiError(err, 'Could not save reconciliation.'));
     } finally {
       setSaving(false);
     }

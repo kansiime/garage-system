@@ -12,7 +12,7 @@ class Sale(models.Model):
     ]
     reference = models.CharField(max_length=50, unique=True)
     customer_name = models.CharField(max_length=200, blank=True)
-    customer_phone = models.CharField(max_length=20, blank=True)
+    customer_phone = models.CharField(max_length=60, blank=True)
     # customer_name/customer_phone keep what was on the sale at the time
     customer = models.ForeignKey(
         'customers.Customer', on_delete=models.PROTECT, null=True, blank=True,

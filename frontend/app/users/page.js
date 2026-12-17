@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import ProtectedRoute from '@/components/ProtectedRoute';
-import api from '@/lib/api';
+import api, { apiError } from '@/lib/api';
 import { Pencil, Plus, ScrollText, Trash2, Users } from 'lucide-react';
 import SidePanel from '@/components/SidePanel';
 
@@ -55,8 +55,7 @@ export default function UsersPage() {
       closePanel();
       load();
     } catch (err) {
-      const d = err.response?.data;
-      setError(typeof d === 'object' ? JSON.stringify(d) : 'Could not save user.');
+      setError(apiError(err, 'Could not save user.'));
     }
   };
 
@@ -168,7 +167,7 @@ export default function UsersPage() {
             <div><label>Last Name</label><input value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} /></div>
           </div>
           <div><label>Email</label><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
-          <div><label>Phone</label><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
+          <div><label>Phone</label><input maxLength={60} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
           <div>
             <label>Role</label>
             <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>

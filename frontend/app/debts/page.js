@@ -364,7 +364,7 @@ export default function DebtsPage() {
             <div><label>Party Name</label>
               <input value={form.party_name} onChange={(e) => setForm({ ...form, party_name: e.target.value })} required autoFocus /></div>
             <div><label>Phone</label>
-              <input value={form.party_phone} onChange={(e) => setForm({ ...form, party_phone: e.target.value })} /></div>
+              <input maxLength={60} value={form.party_phone} onChange={(e) => setForm({ ...form, party_phone: e.target.value })} /></div>
             <div><label>Amount</label>
               <input type="number" step="0.01" min="0" value={form.amount}
                 onChange={(e) => setForm({ ...form, amount: e.target.value })} required /></div>
@@ -717,7 +717,7 @@ export default function DebtsPage() {
                   <input value={editModal.party_name}
                     onChange={(e) => setEditModal({ ...editModal, party_name: e.target.value })} required /></div>
                 <div><label>Phone</label>
-                  <input value={editModal.party_phone}
+                  <input maxLength={60} value={editModal.party_phone}
                     onChange={(e) => setEditModal({ ...editModal, party_phone: e.target.value })} /></div>
                 <div><label>Amount</label>
                   <input type="number" step="0.01" value={editModal.amount}

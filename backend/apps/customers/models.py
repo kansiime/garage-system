@@ -23,7 +23,7 @@ class Customer(models.Model):
     so a customer has one history and one balance however their name was typed.
     """
     name = models.CharField(max_length=200)
-    phone = models.CharField(max_length=50, blank=True)
+    phone = models.CharField(max_length=60, blank=True)
     notes = models.TextField(blank=True)
     # Most this customer may owe on credit; empty = no limit
     credit_limit = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)

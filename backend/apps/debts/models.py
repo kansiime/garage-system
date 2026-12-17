@@ -24,7 +24,7 @@ class Debt(models.Model):
     ]
     debt_type = models.CharField(max_length=20, choices=DEBT_TYPE)
     party_name = models.CharField(max_length=200)
-    party_phone = models.CharField(max_length=50, blank=True)
+    party_phone = models.CharField(max_length=60, blank=True)
     # Set on receivables; party_name/party_phone mirror the customer
     customer = models.ForeignKey(
         'customers.Customer', on_delete=models.PROTECT, null=True, blank=True,
