@@ -158,6 +158,23 @@ export default function Dashboard() {
               ) : (
                 <p className="text-4xl md:text-5xl font-bold mt-1 tabular-nums">{money(sel.sales.total)}</p>
               )}
+              {sel && !quiet && sel.collection && (
+                <div className="mt-3 grid grid-cols-2 sm:flex gap-2">
+                  <div className="rounded-lg px-3 py-2 sm:min-w-[9.5rem]" style={{ background: 'rgba(255,255,255,0.15)' }}>
+                    <p className="flex items-center gap-1.5 text-[10px] sm:text-[11px] uppercase tracking-wider text-blue-100 font-semibold whitespace-nowrap">
+                      <span className="w-2 h-2 rounded-full" style={{ background: '#6ee7b7' }} />Cash with you
+                    </p>
+                    <p className="text-base sm:text-lg font-bold tabular-nums">{money(sel.collection.collected)}</p>
+                  </div>
+                  <div className="rounded-lg px-3 py-2 sm:min-w-[9.5rem]"
+                    style={{ background: sel.collection.still_owed > 0 ? 'rgba(251,191,36,0.28)' : 'rgba(255,255,255,0.15)' }}>
+                    <p className="flex items-center gap-1.5 text-[10px] sm:text-[11px] uppercase tracking-wider text-blue-100 font-semibold whitespace-nowrap">
+                      <span className="w-2 h-2 rounded-full" style={{ background: '#fcd34d' }} />Still in debts
+                    </p>
+                    <p className="text-base sm:text-lg font-bold tabular-nums">{money(sel.collection.still_owed)}</p>
+                  </div>
+                </div>
+              )}
               {sel && !quiet && (
                 <p className="text-sm text-blue-100 mt-2">
                   {sel.sales.count} sale{sel.sales.count !== 1 && 's'} ·{' '}
