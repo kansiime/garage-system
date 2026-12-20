@@ -289,6 +289,44 @@ class DebtFlowTests(APITestCase):
         self.assertEqual(DebtCharge.objects.count(), 2)
 
 
+    # --- which sale a payment goes to ----------------------------------------
+    def two_sales(self):
+        """Sylver owes 10,000 from an old sale and 8,500 from a new one."""
+        old = self.sell('Sylver', paid=0, price=10000)
+        new = self.sell('Sylver', paid=85000, price=93500)
+        return Debt.objects.get(), old, new
+
+    def test_payment_goes_to_oldest_sale_and_says_so(self):
+        debt, old, new = self.two_sales()
+        data = self.pay(debt.id, 8500)
+        self.assertEqual(data['applied_to'], [
+            {'charge': debt.charges.get(sale_id=old['id']).id, 'sale': old['id'], 'purchase': None,
+             'reference': old['reference'], 'amount': '8500.00'}])
+        self.assertEqual(Sale.objects.get(pk=old['id']).amount_paid, Decimal('8500'))
+        self.assertEqual(Sale.objects.get(pk=new['id']).amount_paid, Decimal('85000'))
+        history = self.client.get(f'/api/debts/{debt.id}/').data['payments']
+        self.assertEqual(history[0]['applied_to'][0]['reference'], old['reference'])
+
+    def test_payment_from_a_sale_pays_that_sale_first(self):
+        debt, old, new = self.two_sales()
+        res = self.client.post(f'/api/debts/{debt.id}/record_payment/',
+                               {'amount': 10000, 'sale': new['id']}, format='json')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual([(a['reference'], a['amount']) for a in res.data['applied_to']],
+                         [(new['reference'], '8500.00'), (old['reference'], '1500.00')])
+        self.assertEqual(Sale.objects.get(pk=new['id']).amount_paid, Decimal('93500'))
+        self.assertEqual(Sale.objects.get(pk=old['id']).amount_paid, Decimal('1500'))
+        self.assertEqual(Debt.objects.get().balance, Decimal('8500'))
+
+    def test_paying_for_a_sale_not_in_this_debt_is_refused(self):
+        debt, _, _ = self.two_sales()
+        other = self.sell('Someone else', paid=0, price=500)
+        res = self.client.post(f'/api/debts/{debt.id}/record_payment/',
+                               {'amount': 100, 'sale': other['id']}, format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('sale', res.data)
+
+
 class PaymentDateTests(APITestCase):
     """Admins and managers can enter a payment received on an earlier day;
     reports and cash-up count it on that day."""

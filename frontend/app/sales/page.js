@@ -531,7 +531,7 @@ export default function SalesPage() {
                   <td><span className={badgeClass(liveStatus)}>{liveStatus}</span></td>
                   <td className="phone-hide">
                     {debtBal > 0 ? (
-                      <Link href={`/debts?search=${encodeURIComponent(s.reference)}`}
+                      <Link href={`/debts?search=${encodeURIComponent(s.reference)}&pay_sale=${s.id}`}
                         className="badge badge-red hover:bg-red-200" onClick={(e) => e.stopPropagation()}>
                         {money(debtBal)} owed
                       </Link>
@@ -643,7 +643,7 @@ export default function SalesPage() {
                 <p className="text-sm text-red-700">
                   {money(debtBal)} still owed on this sale.
                 </p>
-                <Link href={`/debts?search=${encodeURIComponent(selected.reference)}`}
+                <Link href={`/debts?search=${encodeURIComponent(selected.reference)}&pay_sale=${selected.id}`}
                   className="btn btn-primary btn-sm">
                   Record payment in Debts
                 </Link>

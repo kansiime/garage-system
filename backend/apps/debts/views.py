@@ -132,11 +132,17 @@ class DebtViewSet(viewsets.ModelViewSet):
             amount = debt.balance
         else:
             extra = 0
+        prefer = None
+        sale_id = serializer.validated_data.get('sale')
+        if sale_id:
+            prefer = debt.charges.filter(sale_id=sale_id).values_list('id', flat=True).first()
+            if prefer is None:
+                raise ValidationError({'sale': 'That sale is not part of this debt.'})
         with transaction.atomic():
-            debt, _ = services.record_payment(
+            debt, payment = services.record_payment(
                 debt.id, amount, user=request.user, method=method,
                 notes=serializer.validated_data.get('notes', ''),
-                paid_at=paid_at,
+                paid_at=paid_at, prefer_charge_id=prefer,
             )
             if extra:
                 from apps.customers.services import add_deposit
@@ -148,6 +154,7 @@ class DebtViewSet(viewsets.ModelViewSet):
             + (f'; {extra} kept as deposit' if extra else ''))
         body = DebtSerializer(debt).data
         body['deposit_added'] = float(extra)
+        body['applied_to'] = payment.applied_to
         return Response(body)
 
     @action(detail=True, methods=['post'])
