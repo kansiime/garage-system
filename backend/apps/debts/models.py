@@ -125,6 +125,10 @@ class DebtPayment(models.Model):
     # admin or manager can enter a payment received on an earlier day; reports
     # and cash-up count it on this date. created_at stays the time it was entered.
     paid_at = models.DateTimeField(default=timezone.now, db_index=True)
+    # Which credit lines the money paid off, e.g.
+    # [{"charge": 7, "sale": 41, "reference": "SL-...", "amount": "8500.00"}].
+    # Empty for payments recorded before this was kept.
+    applied_to = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

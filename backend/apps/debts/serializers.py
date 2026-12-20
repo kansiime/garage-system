@@ -12,7 +12,7 @@ class DebtPaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = DebtPayment
         fields = ['id', 'debt', 'amount', 'method', 'method_display', 'notes',
-                  'recorded_by', 'paid_at', 'backdated', 'created_at']
+                  'recorded_by', 'paid_at', 'backdated', 'applied_to', 'created_at']
         read_only_fields = ['user', 'paid_at', 'created_at']
 
     backdated = serializers.BooleanField(read_only=True)
@@ -106,6 +106,8 @@ class RecordPaymentSerializer(serializers.Serializer):
     paid_on = serializers.DateField(required=False, allow_null=True)
     # Paying more than is owed: keep the extra as the customer's deposit
     extra_to_deposit = serializers.BooleanField(required=False, default=False)
+    # Pay this sale's credit first (then the rest oldest-first)
+    sale = serializers.IntegerField(required=False, allow_null=True)
 
     def validate_paid_on(self, value):
         if value and value > timezone.localdate():

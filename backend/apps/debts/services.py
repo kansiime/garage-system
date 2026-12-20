@@ -103,8 +103,10 @@ def add_charge(*, debt_type, party_name, party_phone='', amount, reference='',
 
 
 def _allocate(debt, amount, prefer_charge_id=None):
-    """Spread `amount` over the debt's charges oldest-first (preferred one first)."""
+    """Spread `amount` over the debt's charges oldest-first (preferred one first).
+    Returns where the money went, one entry per charge it paid towards."""
     remaining = amount
+    applied = []
     charges = list(debt.charges.select_for_update().order_by('created_at', 'id'))
     charges.sort(key=lambda c: c.id != prefer_charge_id)
     for charge in charges:
@@ -121,6 +123,12 @@ def _allocate(debt, amount, prefer_charge_id=None):
             source.amount_paid = min(source.total_amount, source.amount_paid + take)
             source.save(update_fields=['amount_paid'])
         remaining -= take
+        applied.append({
+            'charge': charge.id, 'sale': charge.sale_id, 'purchase': charge.purchase_id,
+            'reference': charge.reference or (source.reference if source is not None else ''),
+            'amount': str(take),
+        })
+    return applied
 
 
 @transaction.atomic
@@ -141,7 +149,8 @@ def record_payment(debt_id, amount, *, user=None, notes='', method='cash', prefe
     payment = DebtPayment.objects.create(debt=debt, amount=amount, method=method,
                                          notes=notes, user=user,
                                          paid_at=paid_at or timezone.now())
-    _allocate(debt, amount, prefer_charge_id)
+    payment.applied_to = _allocate(debt, amount, prefer_charge_id)
+    payment.save(update_fields=['applied_to'])
     debt.amount_paid += amount
     debt.update_status()
     return debt, payment

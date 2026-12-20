@@ -75,6 +75,22 @@ export default function DebtsPage() {
     }
   }, []);
 
+  // Came from a sale's "Record payment in Debts": open the payment for that sale
+  const [paySaleOpened, setPaySaleOpened] = useState(false);
+  useEffect(() => {
+    if (paySaleOpened || !debts.length || !canPay || typeof window === 'undefined') return;
+    setPaySaleOpened(true);
+    const saleId = parseInt(new URLSearchParams(window.location.search).get('pay_sale'), 10);
+    if (!saleId) return;
+    const d = debts.find((x) => x.status !== 'paid'
+      && (x.charges || []).some((c) => c.sale === saleId && parseFloat(c.balance) > 0));
+    const charge = d && d.charges.find((c) => c.sale === saleId);
+    if (d) {
+      setPaymentModal({ debt: d, amount: String(parseFloat(charge.balance)), method: 'cash', notes: '',
+        paid_on: todayISO(), sale: saleId });
+    }
+  }, [paySaleOpened, debts, canPay]);
+
   const money = (n) => formatMoney(n, currency);
   const debtCustomer = useCreditCheck(form.party_name, form.party_phone, form.debt_type === 'receivable');
   const debtCredit = form.debt_type === 'receivable'
@@ -144,6 +160,7 @@ export default function DebtsPage() {
       const res = await api.post(`/debts/${paymentModal.debt.id}/record_payment/`, {
         amount: keepExtra ? typed : Math.min(typed, owedNow),
         ...(keepExtra ? { extra_to_deposit: true } : {}),
+        ...(paymentModal.sale ? { sale: paymentModal.sale } : {}),
         method: paymentModal.method,
         notes: paymentModal.notes,
         ...(paymentModal.paid_on && paymentModal.paid_on !== todayISO() ? { paid_on: paymentModal.paid_on } : {}),
@@ -152,14 +169,16 @@ export default function DebtsPage() {
       const dated = paymentModal.paid_on && paymentModal.paid_on !== todayISO()
         ? ` for ${new Date(`${paymentModal.paid_on}T00:00:00`).toLocaleDateString()}` : '';
       const added = parseFloat(res.data.deposit_added) || 0;
+      const went = (res.data.applied_to || []).map((a) => a.reference).filter(Boolean);
+      const where = went.length ? ` · applied to ${went.join(', ')}` : '';
       const paidOff = Math.min(typed, owedNow);
       toast.success(added > 0
         ? `Debt fully paid${dated} — ${money(added)} kept as a deposit for ${paymentModal.debt.party_name}`
         : left > 0
-          ? `Payment of ${money(paidOff)} recorded${dated} — ${money(left)} still owed`
+          ? `Payment of ${money(paidOff)} recorded${dated}${where} — ${money(left)} still owed`
           : typed > owedNow
             ? `Debt fully paid${dated} — give back ${money(typed - owedNow)} as change`
-            : `Payment of ${money(paidOff)} recorded${dated} — debt fully paid`);
+            : `Payment of ${money(paidOff)} recorded${dated}${where} — debt fully paid`);
       setPaymentModal(null);
       load();
     } catch (err) {
@@ -517,6 +536,9 @@ export default function DebtsPage() {
         const paying = parseFloat(paymentModal.amount) || 0;
         const left = owed - paying;
         const canKeep = paymentModal.debt.debt_type === 'receivable' && !!paymentModal.debt.customer;
+        const plan = planPayment(paymentModal.debt, Math.min(paying, owed), paymentModal.sale);
+        const forSale = paymentModal.sale
+          && (paymentModal.debt.charges || []).find((c) => c.sale === paymentModal.sale);
         const extraChoice = paymentModal.extra || (canKeep ? 'deposit' : 'change');
         return (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
@@ -528,6 +550,16 @@ export default function DebtsPage() {
             <div className="mb-4">
               <DebtHistory debt={paymentModal.debt} money={money} compact />
             </div>
+            {forSale && (
+              <div className="mb-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm flex flex-wrap items-center justify-between gap-2">
+                <span className="text-blue-900">Paying for sale <b>{forSale.reference}</b> first
+                  {' '}({money(forSale.balance)} owed on it)</span>
+                <button type="button" className="text-blue-700 hover:underline"
+                  onClick={() => setPaymentModal({ ...paymentModal, sale: null })}>
+                  Pay oldest first instead
+                </button>
+              </div>
+            )}
             <form onSubmit={recordPayment}>
               <div className="mb-1"><label>Amount being paid now</label>
                 <input type="number" step="0.01" min="0.01"
@@ -546,6 +578,25 @@ export default function DebtsPage() {
                     : <span className="text-slate-600">Remaining after this: <b>{money(left)}</b></span>
                 )}
               </div>
+              {plan.length > 0 && (
+                <div className="mb-3 rounded-lg border border-slate-200 p-3 text-sm">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1.5">This payment goes to</p>
+                  {plan.map((a) => (
+                    <div key={a.charge} className="flex flex-wrap justify-between gap-x-3 py-0.5">
+                      <span>
+                        <b>{a.reference || 'Credit'}</b>
+                        <span className="text-slate-500"> · {new Date(a.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
+                      </span>
+                      <span className="tabular-nums">
+                        {money(a.amount)}{' '}
+                        <span className={a.leftAfter > 0 ? 'text-slate-500' : 'text-green-700 font-medium'}>
+                          {a.leftAfter > 0 ? `(${money(a.leftAfter)} left on it)` : '(paid off)'}
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
               {paying > 0 && left < 0 && (
                 <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
                   <p className="font-semibold text-amber-900 mb-2">What happens to the extra {money(-left)}?</p>
@@ -769,6 +820,25 @@ function FollowUpList({ followUps }) {
 // Credits and payments in date order, with the balance after each line.
 // Debts from before the history existed may carry money paid at the time of
 // sale that has no payment record; that shows as one "Paid at sale" line.
+// Where a payment will go: the chosen sale first, then the oldest credit first
+// (the same order the server uses).
+function planPayment(debt, amount, saleId) {
+  const open = (debt.charges || [])
+    .filter((c) => parseFloat(c.balance) > 0)
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || a.id - b.id)
+    .sort((a, b) => (b.sale === saleId && !!saleId) - (a.sale === saleId && !!saleId));
+  let left = amount;
+  const plan = [];
+  for (const c of open) {
+    if (left <= 0) break;
+    const take = Math.min(parseFloat(c.balance), left);
+    plan.push({ charge: c.id, reference: c.reference, date: c.created_at, amount: take,
+      leftAfter: parseFloat(c.balance) - take });
+    left -= take;
+  }
+  return plan;
+}
+
 function buildHistory(debt) {
   const charges = (debt.charges || []).map((c) => ({
     key: `c-${c.id}`, date: c.created_at, change: parseFloat(c.amount),
@@ -777,6 +847,7 @@ function buildHistory(debt) {
     sourceNotes: c.source_notes || '',
     sale: c.sale, purchase: c.purchase,
     by: c.recorded_by,
+    chargeLeft: parseFloat(c.amount) > 0 ? parseFloat(c.balance) : null,
   }));
   const payments = (debt.payments || []).map((p) => ({
     key: `p-${p.id}`, date: p.paid_at || p.created_at, change: -parseFloat(p.amount),
@@ -784,6 +855,7 @@ function buildHistory(debt) {
     detail: [p.notes, p.backdated && `entered ${new Date(p.created_at).toLocaleDateString()}`]
       .filter(Boolean).join(' · '),
     by: p.recorded_by, dateOnly: p.backdated,
+    applied: p.applied_to || [],
   }));
   const recorded = payments.reduce((t, p) => t - p.change, 0);
   const unrecorded = parseFloat(debt.amount_paid) - recorded;
@@ -824,6 +896,18 @@ function DebtHistory({ debt, money, compact = false, canOpenPurchases = false })
                 {!compact && (r.detail || r.by) && (
                   <div className="text-xs text-slate-500">
                     {r.detail}{r.detail && r.by && ' · '}{r.by && `by ${r.by}`}
+                  </div>
+                )}
+                {!compact && r.chargeLeft !== null && r.chargeLeft !== undefined && (
+                  <div className={`text-xs mt-0.5 font-medium ${r.chargeLeft > 0 ? 'text-red-700' : 'text-green-700'}`}>
+                    {r.chargeLeft > 0 ? `Still owed on this: ${money(r.chargeLeft)}` : 'Paid off'}
+                  </div>
+                )}
+                {!compact && r.applied?.length > 0 && (
+                  <div className="text-xs text-slate-700 mt-0.5">
+                    Applied to {r.applied.map((a, i) => (
+                      <span key={a.charge}>{i > 0 && ', '}<b>{a.reference || 'credit'}</b> {money(a.amount)}</span>
+                    ))}
                   </div>
                 )}
                 {!compact && r.sourceNotes && (
