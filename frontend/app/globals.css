@@ -587,3 +587,52 @@ html.dark .recharts-cartesian-axis-tick-value { fill: #8391a7; }
   }
   .table-scroll.stack td:last-child[data-label=""] > div { max-width: none; }
 }
+
+
+/* ============================================================
+   POP-UP WINDOWS (modals) — never taller than the screen; the
+   content scrolls and the Save / Close buttons stay in view.
+   ============================================================ */
+.modal-overlay { overscroll-behavior: contain; }
+.modal-box {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.modal-box .modal-actions {
+  position: sticky; bottom: -1.5rem; z-index: 2;
+  margin: 1.25rem -1.5rem -1.5rem;
+  padding: 0.875rem 1.5rem 1.5rem;
+  background: var(--card);
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 640px) {
+  /* On phones the window rises from the bottom, like other phone apps */
+  .modal-overlay { align-items: flex-end; padding: 0.5rem 0.5rem 0; }
+  .modal-box {
+    max-height: calc(100dvh - 0.5rem);
+    padding: 1rem;
+    border-radius: 1rem 1rem 0 0;
+  }
+  .modal-box .modal-actions {
+    bottom: -1rem;
+    margin: 1rem -1rem -1rem;
+    padding: 0.75rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  }
+  .modal-box .modal-actions { flex-wrap: wrap; justify-content: stretch; }
+  .modal-box .modal-actions > .btn,
+  .modal-box .modal-actions > a.btn { flex: 1 1 auto; min-width: 0; justify-content: center; white-space: normal; text-align: center; }
+}
+
+/* Tables inside a pop-up window stay inside it and fit the screen */
+@media (max-width: 900px) {
+  .modal-box .table-scroll {
+    width: auto; margin-left: 0; margin-right: 0;
+    border: 1px solid var(--border); border-radius: 0.75rem;
+  }
+  .modal-box .table-scroll table { min-width: 100%; }
+  .modal-box .table-scroll th, .modal-box .table-scroll td { padding-left: 0.5rem; padding-right: 0.5rem; }
+  .modal-box .table-scroll th:first-child, .modal-box .table-scroll td:first-child { position: static; box-shadow: none; }
+  .modal-box .table-scroll::after { display: none; }
+}

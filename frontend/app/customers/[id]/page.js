@@ -210,8 +210,8 @@ export default function CustomerDetailPage() {
       </div>
 
       {editing && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <form onSubmit={saveEdit} className="bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
+        <div className="modal-overlay fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <form onSubmit={saveEdit} className="modal-box bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
             <h3 className="text-lg font-bold mb-4">Edit Customer</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div><label>Name</label>
@@ -232,7 +232,7 @@ export default function CustomerDetailPage() {
                   onChange={(e) => setEditing({ ...editing, notes: e.target.value })} /></div>
             </div>
             <p className="text-xs text-slate-500 mt-2">Their debts update too. Past sales keep the details they were made with.</p>
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="modal-actions mt-5 flex justify-end gap-2">
               <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
               <button className="btn btn-primary">Save</button>
             </div>
@@ -241,9 +241,9 @@ export default function CustomerDetailPage() {
       )}
 
       {merging && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+        <div className="modal-overlay fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
           onClick={() => setMerging(null)}>
-          <div className="bg-white rounded-xl shadow-xl max-w-lg w-full p-6" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-box bg-white rounded-xl shadow-xl max-w-lg w-full p-6" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold mb-1">Merge a duplicate into {data.name}</h3>
             <p className="text-sm text-slate-500 mb-4">
               Find the same person entered under another name or number. Everything of theirs moves to {data.name}.
@@ -267,7 +267,7 @@ export default function CustomerDetailPage() {
                 </li>
               ))}
             </ul>
-            <div className="mt-4 flex justify-end">
+            <div className="modal-actions mt-4 flex justify-end">
               <button className="btn btn-secondary" onClick={() => setMerging(null)}>Close</button>
             </div>
           </div>
