@@ -541,8 +541,8 @@ export default function DebtsPage() {
           && (paymentModal.debt.charges || []).find((c) => c.sale === paymentModal.sale);
         const extraChoice = paymentModal.extra || (canKeep ? 'deposit' : 'change');
         return (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
+        <div className="modal-overlay fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="modal-box bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
             <h3 className="text-lg font-bold mb-1">Record Payment</h3>
             <p className="text-sm text-slate-500 mb-4">
               {paymentModal.debt.party_name} — balance <b>{money(owed)}</b>
@@ -567,8 +567,8 @@ export default function DebtsPage() {
                   value={paymentModal.amount}
                   onChange={(e) => setPaymentModal({ ...paymentModal, amount: e.target.value })}
                   required autoFocus /></div>
-              <div className="mb-3 flex items-center justify-between text-sm">
-                <button type="button" className="text-blue-700 hover:underline"
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+                <button type="button" className="text-blue-700 hover:underline text-left"
                   onClick={() => setPaymentModal({ ...paymentModal, amount: String(owed) })}>
                   Pay full balance ({money(owed)})
                 </button>
@@ -650,7 +650,7 @@ export default function DebtsPage() {
                   <input placeholder="e.g. Transaction ID, paid by brother…" value={paymentModal.notes}
                     onChange={(e) => setPaymentModal({ ...paymentModal, notes: e.target.value })} /></div>
               </div>
-              <div className="flex justify-end gap-2">
+              <div className="modal-actions flex justify-end gap-2">
                 <button type="button" className="btn btn-secondary" onClick={() => setPaymentModal(null)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" disabled={paying <= 0}>
                   {paying <= 0 ? 'Save Payment'
@@ -666,9 +666,9 @@ export default function DebtsPage() {
       })()}
 
       {historyDebt && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+        <div className="modal-overlay fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
           onClick={() => setHistoryDebt(null)}>
-          <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full p-6" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-box bg-white rounded-xl shadow-xl max-w-2xl w-full p-6" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-4 mb-4">
               <div>
                 <h3 className="text-lg font-bold">{historyDebt.party_name}</h3>
@@ -740,7 +740,7 @@ export default function DebtsPage() {
                 <FollowUpList followUps={historyDebt.follow_ups || []} />
               </>
             )}
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="modal-actions mt-5 flex justify-end gap-2">
               {canPay && historyDebt.status !== 'paid' && (
                 <button className="btn btn-primary" onClick={() => {
                   setPaymentModal({ debt: historyDebt, amount: '', method: 'cash', notes: '', paid_on: todayISO() });
@@ -754,8 +754,8 @@ export default function DebtsPage() {
       )}
 
       {editModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
+        <div className="modal-overlay fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="modal-box bg-white rounded-xl shadow-xl max-w-lg w-full p-6">
             <h3 className="text-lg font-bold mb-4">Edit Debt</h3>
             <form onSubmit={saveEdit}>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -784,7 +784,7 @@ export default function DebtsPage() {
                     onChange={(e) => setEditModal({ ...editModal, notes: e.target.value })}
                     placeholder="Payment terms, contact history, etc." /></div>
               </div>
-              <div className="mt-5 flex justify-end gap-2">
+              <div className="modal-actions mt-5 flex justify-end gap-2">
                 <button type="button" className="btn btn-secondary" onClick={() => setEditModal(null)}>Cancel</button>
                 <button type="submit" className="btn btn-primary">Save Changes</button>
               </div>
@@ -878,21 +878,25 @@ function DebtHistory({ debt, money, compact = false, canOpenPurchases = false })
       <table className="w-full text-sm">
         <thead className="bg-slate-50 sticky top-0">
           <tr>
-            <th className="text-left px-3 py-2">Date</th>
+            <th className="text-left px-3 py-2 hidden sm:table-cell">Date</th>
             <th className="text-left px-3 py-2">Entry</th>
             <th className="text-right px-3 py-2">Amount</th>
-            <th className="text-right px-3 py-2">Balance</th>
+            <th className="text-right px-3 py-2 hidden sm:table-cell">Balance</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
           {rows.map((r) => (
             <tr key={r.key}>
-              <td className="px-3 py-2 whitespace-nowrap text-slate-600">
+              <td className="px-3 py-2 whitespace-nowrap text-slate-600 hidden sm:table-cell">
                 {new Date(r.date).toLocaleDateString()}
                 {!compact && !r.dateOnly && <div className="text-xs text-slate-400">{new Date(r.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>}
               </td>
-              <td className="px-3 py-2">
+              <td className="px-3 py-2 [overflow-wrap:anywhere]">
                 <div className="font-medium">{r.label}</div>
+                <div className="sm:hidden text-xs text-slate-400">
+                  {new Date(r.date).toLocaleDateString()}
+                  {!compact && !r.dateOnly && ` · ${new Date(r.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+                </div>
                 {!compact && (r.detail || r.by) && (
                   <div className="text-xs text-slate-500">
                     {r.detail}{r.detail && r.by && ' · '}{r.by && `by ${r.by}`}
@@ -926,8 +930,9 @@ function DebtHistory({ debt, money, compact = false, canOpenPurchases = false })
               </td>
               <td className={`px-3 py-2 text-right whitespace-nowrap ${r.change > 0 ? 'text-red-600' : 'text-green-700'}`}>
                 {r.change > 0 ? '+' : '−'}{money(Math.abs(r.change))}
+                <div className="sm:hidden text-xs text-slate-500">Balance <b className="text-slate-800">{money(r.balance)}</b></div>
               </td>
-              <td className="px-3 py-2 text-right whitespace-nowrap font-semibold">{money(r.balance)}</td>
+              <td className="px-3 py-2 text-right whitespace-nowrap font-semibold hidden sm:table-cell">{money(r.balance)}</td>
             </tr>
           ))}
         </tbody>

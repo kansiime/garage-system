@@ -382,8 +382,8 @@ export default function InventoryPage() {
       )}
 
       {stockModal && canManage && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
+        <div className="modal-overlay fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="modal-box bg-white rounded-xl shadow-xl max-w-md w-full p-6">
             <h3 className="text-lg font-bold mb-1">Adjust Stock</h3>
             <p className="text-sm text-slate-500 mb-4">
               {stockModal.product.name} — current stock <b>{stockModal.product.quantity}</b>
@@ -408,7 +408,7 @@ export default function InventoryPage() {
                   onChange={(e) => setStockModal({ ...stockModal, notes: e.target.value })}
                   placeholder="e.g. New delivery, damaged goods, correction" />
               </div>
-              <div className="flex justify-end gap-2">
+              <div className="modal-actions flex justify-end gap-2">
                 <button type="button" className="btn btn-secondary" onClick={() => setStockModal(null)}>Cancel</button>
                 <button type="submit" className="btn btn-primary">Apply</button>
               </div>

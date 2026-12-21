@@ -219,8 +219,8 @@ export default function ExpensesPage() {
       </SidePanel>
 
       {catModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
+        <div className="modal-overlay fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="modal-box bg-white rounded-xl shadow-xl max-w-md w-full p-6">
             <h3 className="text-lg font-bold mb-4">Expense Categories</h3>
             <form onSubmit={addCategory} className="flex gap-2 mb-4">
               <input placeholder="New category name" value={newCategory}
@@ -238,7 +238,7 @@ export default function ExpensesPage() {
                 </div>
               ))}
             </div>
-            <div className="mt-4 flex justify-end">
+            <div className="modal-actions mt-4 flex justify-end">
               <button className="btn btn-secondary" onClick={() => setCatModal(false)}>Close</button>
             </div>
           </div>
