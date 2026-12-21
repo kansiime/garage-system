@@ -589,8 +589,8 @@ export default function SalesPage() {
                 <thead>
                   <tr>
                     <th>Product</th>
-                    <th className="text-right">Qty</th>
-                    <th className="text-right">Unit Price</th>
+                    <th className="text-right hidden sm:table-cell">Qty</th>
+                    <th className="text-right hidden sm:table-cell">Unit Price</th>
                     <th className="text-right">Subtotal</th>
                     {showProfit && <th className="text-right">Profit</th>}
                   </tr>
@@ -598,9 +598,12 @@ export default function SalesPage() {
                 <tbody>
                   {selected.items.map((it) => (
                     <tr key={it.id}>
-                      <td>{it.product_name}</td>
-                      <td className="text-right">{it.quantity}</td>
-                      <td className="text-right">{money(it.unit_price)}</td>
+                      <td>
+                        {it.product_name}
+                        <div className="sm:hidden text-xs text-slate-500">{it.quantity} × {money(it.unit_price)}</div>
+                      </td>
+                      <td className="text-right hidden sm:table-cell">{it.quantity}</td>
+                      <td className="text-right hidden sm:table-cell">{money(it.unit_price)}</td>
                       <td className="text-right font-medium">{money(it.subtotal)}</td>
                       {showProfit && <td className="text-right text-slate-600">{money(it.profit)}</td>}
                     </tr>

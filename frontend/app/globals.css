@@ -632,7 +632,8 @@ html.dark .recharts-cartesian-axis-tick-value { fill: #8391a7; }
     border: 1px solid var(--border); border-radius: 0.75rem;
   }
   .modal-box .table-scroll table { min-width: 100%; }
-  .modal-box .table-scroll th, .modal-box .table-scroll td { padding-left: 0.5rem; padding-right: 0.5rem; }
+  .modal-box .table-scroll th, .modal-box .table-scroll td { padding-left: 0.5rem; padding-right: 0.5rem; white-space: normal; }
+  .modal-box .table-scroll table { font-size: 0.8125rem; }
   .modal-box .table-scroll th:first-child, .modal-box .table-scroll td:first-child { position: static; box-shadow: none; }
   .modal-box .table-scroll::after { display: none; }
 }
