@@ -25,6 +25,7 @@ export const can = {
   viewInventoryCost: (u) => hasRole(u, 'admin', 'manager', 'storekeeper'),
   reconcile: (u) => hasRole(u, 'admin'),
   backdateSales: (u) => hasRole(u, 'admin'),
+  fixSales: (u) => hasRole(u, 'admin'),
   createReturns: (u) => hasRole(u, 'admin', 'manager', 'storekeeper'),
   recordPayment: (u) => hasRole(u, 'admin', 'manager', 'cashier'),
   paySuppliers: (u) => hasRole(u, 'admin', 'manager'),

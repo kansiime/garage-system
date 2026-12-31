@@ -13,7 +13,7 @@ import { useUser, can } from '@/lib/useUser';
 import { PAYMENT_METHODS, methodLabel } from '@/lib/paymentMethods';
 import CustomerNameInput from '@/components/CustomerNameInput';
 import CreditLimitWarning from '@/components/CreditLimitWarning';
-import { MessageCircle, Receipt, TriangleAlert, Wallet, X } from 'lucide-react';
+import { Ban, MessageCircle, Pencil, Receipt, TriangleAlert, Wallet, X } from 'lucide-react';
 import { useCreditCheck, creditPosition } from '@/lib/useCreditCheck';
 
 const todayISO = () => {
@@ -40,6 +40,8 @@ export default function SalesPage() {
   const [pickedCustomer, setPickedCustomer] = useState(null);
   const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState(null);
+  // Admin fixing a saved sale: { mode: 'pay' | 'void', paid, name, phone, reason, error, saving }
+  const [fix, setFix] = useState(null);
   const showProfit = can.viewInventoryCost(user);
 
   // Filters
@@ -48,6 +50,33 @@ export default function SalesPage() {
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterStart, setFilterStart] = useState('');
   const [filterEnd, setFilterEnd] = useState('');
+
+  const openFix = (mode) => setFix({
+    mode, paid: '', name: '', phone: '', reason: '', error: '', saving: false,
+  });
+
+  const saveFix = async () => {
+    setFix((f) => ({ ...f, saving: true, error: '' }));
+    try {
+      if (fix.mode === 'void') {
+        await api.delete(`/sales/${selected.id}/`);
+        toast.success(`Sale ${selected.reference} voided. Items are back in stock.`);
+        setSelected(null);
+      } else {
+        const { data } = await api.post(`/sales/${selected.id}/change-payment/`, {
+          paid_at_sale: fix.paid, reason: fix.reason,
+          customer_name: fix.name, customer_phone: fix.phone,
+        });
+        toast.success(`${data.reference} is now ${data.payment_type === 'credit' ? 'unpaid' : 'part paid'}; `
+          + `${money(data.debt_balance)} is in ${data.customer_name}'s debts.`);
+        setSelected(data);
+      }
+      setFix(null);
+      load();
+    } catch (err) {
+      setFix((f) => ({ ...f, saving: false, error: apiError(err, 'Could not save the change.') }));
+    }
+  };
 
   const load = async () => {
     const [s, p, gs] = await Promise.all([
@@ -639,7 +668,7 @@ export default function SalesPage() {
               </p>
             )}
             {selected.notes && (
-              <p className="text-sm text-slate-600 mb-2"><b>Notes:</b> {selected.notes}</p>
+              <p className="text-sm text-slate-600 mb-2 whitespace-pre-line"><b>Notes:</b> {selected.notes}</p>
             )}
             {debtBal > 0 && (
               <div className="mt-3 p-3 rounded-lg bg-red-50 border border-red-200 flex flex-wrap items-center justify-between gap-2">
@@ -653,12 +682,117 @@ export default function SalesPage() {
               </div>
             )}
 
+            {can.fixSales(user) && (
+              <div className="mt-4 pt-3 border-t border-slate-200 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 mr-auto">Fix this sale</span>
+                {parseFloat(selected.paid_at_sale) > 0 && (
+                  <button className="btn btn-secondary btn-sm" onClick={() => openFix('pay')}>
+                    <Pencil /> Change payment
+                  </button>
+                )}
+                <button className="btn btn-secondary btn-sm !text-red-600 hover:!bg-red-50 hover:!border-red-300"
+                  onClick={() => openFix('void')}>
+                  <Ban /> Void sale
+                </button>
+              </div>
+            )}
+
             <div className="modal-actions mt-5 flex flex-wrap justify-end gap-2">
               <button className="btn btn-secondary" onClick={() => printReceipt(selected.id)}><Receipt /> Receipt</button>
               {selected.customer_phone && (
                 <button className="btn btn-success" onClick={() => sendReceiptWhatsApp(selected)}><MessageCircle /> WhatsApp</button>
               )}
               <button className="btn btn-secondary" onClick={() => setSelected(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+        );
+      })()}
+
+      {selected && fix && (() => {
+        const total = parseFloat(selected.total_amount);
+        const paidNow = parseFloat(selected.paid_at_sale);
+        const fromDeposit = parseFloat(selected.deposit_used || 0);
+        const already = parseFloat(selected.amount_paid) - paidNow - fromDeposit; // paid later via debts
+        const newPaid = fix.paid === '' ? null : parseFloat(fix.paid);
+        const valid = newPaid !== null && !Number.isNaN(newPaid) && newPaid >= 0 && newPaid < paidNow;
+        const moved = valid ? paidNow - newPaid : 0;
+        const owedAfter = total - (newPaid ?? paidNow) - fromDeposit - already;
+        const owedNow = parseFloat(selected.debt_balance || 0);
+        const walkIn = !selected.customer || /^\s*walk[\s-]?in\s*$/i.test(selected.customer_name || '');
+        const day = new Date(selected.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+        const close = () => !fix.saving && setFix(null);
+        return (
+        <div className="modal-overlay fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" onClick={close}>
+          <div className="modal-box bg-white rounded-xl shadow-xl max-w-md w-full p-6" onClick={(e) => e.stopPropagation()}>
+            {fix.mode === 'void' ? (<>
+              <h3 className="text-lg font-bold mb-1 text-red-700">Void sale {selected.reference}?</h3>
+              <p className="text-sm text-slate-500 mb-4">
+                {selected.customer_name || 'Walk-in'} · {day} · {money(total)}
+              </p>
+              <ul className="text-sm text-slate-700 space-y-1.5 mb-4 list-disc pl-5">
+                <li>These go back into stock: {selected.items.map((it) => `${it.quantity} × ${it.product_name}`).join(', ')}.</li>
+                {paidNow > 0 && <li>{money(paidNow)} is taken off the money received on {day}.</li>}
+                {owedNow > 0 && <li>The {money(owedNow)} owed on it is removed from {selected.customer_name}&apos;s debts.</li>}
+                {fromDeposit > 0 && <li>{money(fromDeposit)} goes back to {selected.customer_name}&apos;s deposit.</li>}
+                <li>The sale is removed from the list. This cannot be undone.</li>
+              </ul>
+              <p className="text-sm text-slate-600 mb-1">If it was entered wrongly, enter it again after voiding.</p>
+            </>) : (<>
+              <h3 className="text-lg font-bold mb-1">Change payment</h3>
+              <p className="text-sm text-slate-500 mb-4">
+                {selected.reference} · {selected.customer_name || 'Walk-in'} · total <b>{money(total)}</b>
+              </p>
+              <div className="rounded-lg bg-slate-50 p-3 text-sm mb-4">
+                Recorded as paid at the counter: <b>{money(paidNow)}</b> by {methodLabel(selected.payment_method)}
+                {fromDeposit > 0 && <div className="text-slate-500">Plus {money(fromDeposit)} from deposit (not changed)</div>}
+              </div>
+              <div className="mb-1"><label>What the customer actually paid</label>
+                <input type="number" min="0" step="0.01" autoFocus value={fix.paid}
+                  placeholder={`Less than ${money(paidNow)}`}
+                  onChange={(e) => setFix({ ...fix, paid: e.target.value, error: '' })} /></div>
+              <button type="button" className="text-sm text-blue-700 hover:underline mb-3"
+                onClick={() => setFix({ ...fix, paid: '0', error: '' })}>
+                Nothing — make it unpaid
+              </button>
+              {walkIn && (
+                <div className="grid grid-cols-2 gap-3 mb-3">
+                  <div><label>Who owes it?</label>
+                    <input value={fix.name} maxLength={200} placeholder="Customer name"
+                      onChange={(e) => setFix({ ...fix, name: e.target.value })} /></div>
+                  <div><label>Phone</label>
+                    <input value={fix.phone} maxLength={60} placeholder="Optional"
+                      onChange={(e) => setFix({ ...fix, phone: e.target.value })} /></div>
+                </div>
+              )}
+              <div className="mb-3"><label>Reason</label>
+                <input value={fix.reason} placeholder="e.g. Customer paid only part, will bring the rest"
+                  onChange={(e) => setFix({ ...fix, reason: e.target.value })} /></div>
+              {valid && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 space-y-1">
+                  <p>The sale becomes <b>{newPaid === 0 && fromDeposit === 0 && already <= 0 ? 'Unpaid' : 'Partial'}</b>.</p>
+                  <p><b>{money(moved)}</b> is added to {walkIn ? (fix.name.trim() || 'the customer') : selected.customer_name}&apos;s debts
+                    {owedAfter > moved && <> (owed on this sale: {money(owedAfter)})</>}.</p>
+                  <p>Money received on {day} goes down by {money(moved)}. Stock does not change.</p>
+                </div>
+              )}
+              {newPaid !== null && !valid && fix.paid !== '' && (
+                <p className="text-sm text-red-600">Enter an amount from 0 up to less than {money(paidNow)}.</p>
+              )}
+            </>)}
+            {fix.error && <p className="mt-3 text-sm text-red-600">{fix.error}</p>}
+            <div className="modal-actions mt-5 flex justify-end gap-2">
+              <button className="btn btn-secondary" onClick={close} disabled={fix.saving}>Cancel</button>
+              {fix.mode === 'void' ? (
+                <button className="btn btn-danger" onClick={saveFix} disabled={fix.saving}>
+                  {fix.saving ? 'Voiding…' : 'Void sale'}
+                </button>
+              ) : (
+                <button className="btn btn-primary" onClick={saveFix}
+                  disabled={fix.saving || !valid || (walkIn && !fix.name.trim())}>
+                  {fix.saving ? 'Saving…' : valid ? `Save — ${money(moved)} owed` : 'Save'}
+                </button>
+              )}
             </div>
           </div>
         </div>
