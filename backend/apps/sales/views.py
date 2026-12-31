@@ -1,6 +1,7 @@
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.http import HttpResponse
@@ -40,6 +41,11 @@ class SaleViewSet(viewsets.ModelViewSet):
         if self.request.user.role != 'admin':
             raise PermissionDenied('Only an admin can void a sale.')
         with transaction.atomic():
+            if sale.returns.exists():
+                raise ValidationError({'detail': (
+                    'Items from this sale have been returned. '
+                    'Record a return for the rest instead of voiding it.'
+                )})
             for charge in sale.debt_charges.select_related('debt'):
                 if charge.amount_paid > 0:
                     raise ValidationError({'detail': (
@@ -62,9 +68,91 @@ class SaleViewSet(viewsets.ModelViewSet):
                     reference=f'VOID {sale.reference}', user=self.request.user,
                     notes='Sale voided',
                 )
+            # Deposit used for this sale goes back to the customer
+            sale.deposit_uses.all().delete()
             log(self.request, 'delete', 'Sale', sale.id,
                 f'Voided sale {sale.reference} — {sale.total_amount}')
             sale.delete()
+
+    @action(detail=True, methods=['post'], url_path='change-payment')
+    def change_payment(self, request, pk=None):
+        """Admin: lower the money taken at the counter for a sale (it was
+        recorded as paid but wasn't). The difference goes onto the customer's
+        debt; stock is not touched."""
+        from decimal import Decimal, InvalidOperation
+        from apps.customers.services import find_or_create
+        from apps.customers.models import name_key
+        from apps.debts import services as debt_services
+
+        if request.user.role != 'admin':
+            raise PermissionDenied('Only an admin can change what was paid for a sale.')
+        try:
+            new_paid = Decimal(str(request.data.get('paid_at_sale', '')).replace(',', '').strip())
+        except InvalidOperation:
+            raise ValidationError({'paid_at_sale': 'Enter the amount the customer actually paid.'})
+        reason = ' '.join(str(request.data.get('reason') or '').split())
+
+        with transaction.atomic():
+            sale = Sale.objects.select_for_update().get(pk=self.get_object().pk)
+            old_paid = sale.paid_at_sale
+            if new_paid < 0:
+                raise ValidationError({'paid_at_sale': 'Amount paid cannot be negative.'})
+            if new_paid > old_paid:
+                raise ValidationError({'paid_at_sale': (
+                    f'This can only lower what was paid (now {old_paid:,.0f}). '
+                    'To record money received later, use Record payment in Debts.')})
+            if new_paid == old_paid:
+                raise ValidationError({'paid_at_sale': 'That is the same as what was paid.'})
+            diff = old_paid - new_paid
+
+            # A debt needs someone to owe it
+            walk_in = ('walk-in', 'walk in', 'walkin', '')
+            if sale.customer is None or name_key(sale.customer.name) in walk_in:
+                name = ' '.join(str(request.data.get('customer_name') or '').split())
+                phone = str(request.data.get('customer_phone') or '').strip()
+                if name_key(name) in walk_in:
+                    current = sale.customer_name
+                    if name_key(current) not in walk_in:
+                        name, phone = current, phone or sale.customer_phone
+                    else:
+                        raise ValidationError({'customer_name': (
+                            'Enter the name of the customer who owes this.')})
+                sale.customer = find_or_create(name, phone, user=request.user)
+                sale.customer_name, sale.customer_phone = sale.customer.name, sale.customer.phone
+
+            sale.paid_at_sale = new_paid
+            sale.amount_paid -= diff
+            sale.payment_type = ('cash' if sale.amount_paid >= sale.total_amount
+                                 else 'credit' if sale.amount_paid <= 0 else 'partial')
+            when = timezone.localtime().strftime('%d %b %Y %H:%M')
+            note = (f'Payment changed by {request.user.username} on {when}: '
+                    f'paid {old_paid:,.0f} → {new_paid:,.0f}.')
+            if reason:
+                note += f' Reason: {reason}'
+            sale.notes = f'{sale.notes}\n{note}'.strip()
+            sale.save()
+
+            charge = sale.debt_charges.select_related('debt').first()
+            if charge is not None:
+                debt = Debt.objects.select_for_update().get(pk=charge.debt_id)
+                charge.amount += diff
+                charge.save(update_fields=['amount'])
+                debt.amount += diff
+                debt.update_status()
+            else:
+                debt, _ = debt_services.add_charge(
+                    debt_type='receivable', party_name=sale.customer_name,
+                    party_phone=sale.customer_phone, amount=diff, reference=sale.reference,
+                    sale=sale, customer=sale.customer, user=request.user,
+                    notes=f'Balance from sale {sale.reference} — {note}',
+                )
+                # The debt dates from the sale, not from today
+                sale.debt_charges.update(created_at=sale.created_at)
+            log(request, 'update', 'Sale', sale.id,
+                f'Sale {sale.reference}: paid {old_paid:,.0f} → {new_paid:,.0f}'
+                + (f' ({reason})' if reason else ''))
+        sale = self.get_queryset().get(pk=sale.pk)
+        return Response(self.get_serializer(sale).data)
 
     @action(detail=True, methods=['get'], url_path='receipt')
     def receipt(self, request, pk=None):
